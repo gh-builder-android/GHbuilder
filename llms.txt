@@ -4,6 +4,7 @@
 
 - **Source Repository**: https://github.com/gh-builder-android/GHbuilder
 - **Live Web Panel**: https://gh-builder-android.github.io/GHbuilder/
+- **Official Android APK Releases**: https://github.com/gh-builder-android/GHbuilder/releases
 - **License**: MIT
 
 ## What GHbuilder Does
@@ -17,7 +18,7 @@ GHbuilder runs 100% in the browser as a static HTML/CSS/ES module web applicatio
    - **HTML Code** -> Compiled into an offline WebView Android APK.
    - **ZIP Archive** -> Supports Web projects (`index.html`), Vite/React/Capacitor projects, Flutter projects (`pubspec.yaml`), and native Android/Gradle projects.
    - **GitHub Repository** (public or private, full repo or subfolder) -> Auto-detects Gradle/AGP version requirements (including AGP 9.x / Gradle 9.3.1, JDK 17/21, compileSdk 36), Flutter, Capacitor/Node, and Web apps.
-4. Generates and stores a persistent per-package release keystore in `.ghbuilder/keys/` inside the user's private repository (or accepts a custom `.jks`/`.keystore` file) so v2, v3, and future app updates install directly over v1 without uninstalling.
+4. Generates and stores a persistent per-package release keystore in `.ghbuilder/keys/` inside the user's private repository (or accepts a custom `.jks`/`.keystore` file) so v2, v3, and future app updates install directly over v1 without uninstalling, with one-click `.jks` download and credential export from **My Apps**.
 5. Cleans temporary build inputs from the repository after publishing the signed APK to a GitHub Release.
 
 ## Typical Build Time

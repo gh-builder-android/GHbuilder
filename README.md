@@ -3,6 +3,7 @@
 **Convert any Website URL, HTML code, ZIP archive, or GitHub repository into a release-signed Android APK using your own private GitHub account — zero servers, zero upload limits, 100% open source.**
 
 - **GitHub Repository:** https://github.com/gh-builder-android/GHbuilder
+- **Official Android APK (Built with GHbuilder):** https://github.com/gh-builder-android/GHbuilder/releases
 - **Architecture:** Static GitHub Pages web panel + GitHub Actions cloud compiler + Private GitHub Releases
 - **Average Build Time:** ~5–10 minutes on GitHub Actions
 - **Languages:** 20 world languages (English default, Bengali, Spanish, Chinese, Hindi, Arabic, and 14 more with RTL support)
@@ -18,7 +19,7 @@
   - **Chunked ZIP to APK (No Size Limits):** Large media/ZIP files are automatically split into chunks in the browser and reassembled cleanly inside GitHub Actions.
   - **Any GitHub Repo to APK:** Compiles native Android (Gradle/Kotlin/AGP up to 9.x / Gradle 9.3.1 / compileSdk 36), Flutter, Capacitor/React/Vite, or static Web repositories (root or subfolder).
 - **Selectable Android Permissions:** Internet, Camera, Microphone, GPS Location, Storage/Files, and Android 13+ Notifications.
-- **Persistent Release Signing for v2+ Updates:** Automatically creates and saves a dedicated release keystore per package in `.ghbuilder/keys/` inside your private repo (or upload your own `.jks`/`.keystore`). Re-build from **My Apps** with one click to bump `versionCode` without re-entering keys.
+- **Persistent Release Signing & Keystore Export:** Automatically creates and saves a dedicated release keystore per package in `.ghbuilder/keys/` inside your private repo (or upload your own `.jks`/`.keystore`). Re-build from **My Apps** with one click to bump `versionCode`, or export your `.jks` keystore and credentials anytime via the Keystore button.
 - **Clean Workspace After Build:** Temporary source files are removed automatically after publishing the signed APK to GitHub Releases.
 
 ---

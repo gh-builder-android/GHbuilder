@@ -45,6 +45,7 @@
         "isAccessibleForFree": true,
         "license": "https://opensource.org/licenses/MIT",
         "codeRepository": "https://github.com/gh-builder-android/GHbuilder",
+        "downloadUrl": "https://github.com/gh-builder-android/GHbuilder/releases",
         "sameAs": [
           "https://github.com/gh-builder-android/GHbuilder"
         ],
@@ -54,7 +55,7 @@
           "Unlimited size chunked ZIP archive to APK builds",
           "Native Android, Gradle, AGP, Flutter, Capacitor, and React/Vite GitHub repository compilation",
           "Automatic private workspace repository setup (ghbuilder-studio)",
-          "Persistent per-package release keystore signing for seamless v2+ app updates",
+          "Persistent per-package release keystore signing with one-click .jks export & credential backup",
           "20 world languages including English, Bengali, Spanish, Chinese, Hindi, and Arabic"
         ],
         "offers": {
@@ -84,10 +85,10 @@
           },
           {
             "@type": "Question",
-            "name": "How do app updates (v2, v3) stay compatible with v1?",
+            "name": "How do app updates (v2, v3) stay compatible with v1, and can I export my keystore?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "GHbuilder automatically generates and stores a persistent release keystore per package name inside .ghbuilder/keys/ in your private repository, or uses your uploaded .jks/.keystore file."
+              "text": "GHbuilder automatically generates and stores a persistent release keystore per package name inside .ghbuilder/keys/ in your private repository, or uses your uploaded .jks/.keystore file. You can also download the .jks file and copy its alias and passwords anytime from My Apps."
             }
           }
         ]
