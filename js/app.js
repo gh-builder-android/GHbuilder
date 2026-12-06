@@ -1,7 +1,7 @@
 /* GHbuilder প্যানেল। কোনো inline script নেই; ব্যবহারকারীর তথ্য সবসময় textContent-এ বসে। */
-import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=5';
-import { generateProject } from './android.js?v=5';
-import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=5';
+import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=6';
+import { generateProject } from './android.js?v=6';
+import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=6';
 import {
   ALLOWED_MIN_SDK,
   DEFAULT_PERMISSIONS,
@@ -18,7 +18,7 @@ import {
   normalizeVersionCode,
   normalizeWebsiteUrl,
   parseGithubRepoRef,
-} from './validate.js?v=5';
+} from './validate.js?v=6';
 
 const WORKFLOW_PATH = '.github/workflows/build-apk.yml';
 const DEFAULT_BUILD_REPO = 'ghbuilder-studio';
@@ -45,6 +45,7 @@ const app = {
   setupKey: null,
   apps: [],
   updatingApp: null,
+  repackagingFrom: null,
   ghFetching: 0,
   activeKeystore: null,
 };
@@ -312,6 +313,11 @@ function currentSigningMode() {
   return $('#buildForm').querySelector('input[name="signingMode"]:checked')?.value ?? 'auto';
 }
 
+function currentOutputFormat() {
+  const fmt = $('#buildForm').querySelector('input[name="outputFormat"]:checked')?.value ?? 'apk';
+  return ['apk', 'aab', 'both'].includes(fmt) ? fmt : 'apk';
+}
+
 function syncSource() {
   const src = currentSource();
   $$('.source-group').forEach((g) => { g.hidden = g.dataset.source !== src; });
@@ -492,25 +498,22 @@ function bumpVersionName(vname) {
 
 function clearUpdateMode() {
   app.updatingApp = null;
+  app.repackagingFrom = null;
   $('#updateBanner').hidden = true;
   $('#signLockedNote').hidden = true;
   $('#signingModeGroup').hidden = false;
   $('#packageName').readOnly = false;
 }
 
-function enterUpdateMode(profile) {
-  app.updatingApp = profile;
+function fillFormFromProfile(profile) {
   showPanel('build');
-
-  const nextCode = (Number(profile.versionCode) || 1) + 1;
-  $('#updateBannerText').textContent = t('updatingNotice', { name: profile.appName, code: nextCode });
-  $('#updateBanner').hidden = false;
 
   const srcRadio = $('#buildForm').querySelector(`input[name="source"][value="${profile.source || 'website'}"]`);
   if (srcRadio) srcRadio.checked = true;
   syncSource();
 
   if (profile.url) $('#urlInput').value = profile.url;
+  if (profile.source === 'html' && profile.html) $('#htmlInput').value = profile.html;
   if (profile.source === 'github' && profile.repo) {
     $('#repoUrlInput').value = `https://github.com/${profile.repo}`;
     onRepoChange(profile.repo).catch(() => undefined);
@@ -519,10 +522,11 @@ function enterUpdateMode(profile) {
   $('#appName').value = profile.appName || '';
   $('#packageName').value = profile.packageName || '';
   $('#packageName').dataset.touched = '1';
-  $('#packageName').readOnly = true;
-  $('#versionName').value = bumpVersionName(profile.versionName || '1.0.0');
-  $('#versionCode').value = String(nextCode);
   if (profile.minSdk) $('#minSdk').value = String(profile.minSdk);
+
+  const fmtVal = ['apk', 'aab', 'both'].includes(profile.outputFormat) ? profile.outputFormat : 'apk';
+  const fmtRadio = $('#buildForm').querySelector(`input[name="outputFormat"][value="${fmtVal}"]`);
+  if (fmtRadio) fmtRadio.checked = true;
 
   const perms = { ...DEFAULT_PERMISSIONS, ...(profile.permissions || {}) };
   const form = $('#buildForm');
@@ -536,10 +540,24 @@ function enterUpdateMode(profile) {
   $('#themeColor').value = normalizeHexColor(profile.themeColor);
   $('#pullRefreshBox').checked = profile.pullToRefresh !== false;
   $('#fullscreenBox').checked = Boolean(profile.fullscreen);
+}
+
+function enterUpdateMode(profile) {
+  app.updatingApp = profile;
+  app.repackagingFrom = null;
+  fillFormFromProfile(profile);
+
+  const nextCode = (Number(profile.versionCode) || 1) + 1;
+  $('#updateBannerText').textContent = t('updatingNotice', { name: profile.appName, code: nextCode });
+  $('#updateBanner').hidden = false;
+
+  $('#packageName').readOnly = true;
+  $('#versionName').value = bumpVersionName(profile.versionName || '1.0.0');
+  $('#versionCode').value = String(nextCode);
 
   // সংরক্ষিত কী পুনর্ব্যবহার — ২য় বার কী দিতে হবে না
   if (profile.hasSavedKey) {
-    const autoRadio = form.querySelector('input[name="signingMode"][value="auto"]');
+    const autoRadio = $('#buildForm').querySelector('input[name="signingMode"][value="auto"]');
     if (autoRadio) autoRadio.checked = true;
     syncSigning();
     $('#signingModeGroup').hidden = true;
@@ -550,6 +568,29 @@ function enterUpdateMode(profile) {
   $('#buildForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+function enterRepackageMode(profile) {
+  app.updatingApp = null;
+  app.repackagingFrom = profile.packageName || null;
+  fillFormFromProfile(profile);
+
+  const sameCode = Number(profile.versionCode) || 1;
+  $('#updateBannerText').textContent = t('repackNotice', { name: profile.appName || profile.packageName, code: sameCode });
+  $('#updateBanner').hidden = false;
+
+  $('#packageName').readOnly = false;
+  $('#versionName').value = profile.versionName || '1.0.0';
+  $('#versionCode').value = String(sameCode);
+
+  $('#signLockedNote').hidden = true;
+  $('#signingModeGroup').hidden = false;
+
+  $('#packageName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => {
+    $('#packageName').focus();
+    $('#packageName').select();
+  }, 180);
+}
+
 async function collectValues(form) {
   const fd = new FormData(form);
   const appName = String(fd.get('appName') || '').trim();
@@ -558,6 +599,7 @@ async function collectValues(form) {
   const versionName = String(fd.get('versionName') || '').trim().replace(/^v(?=\d)/i, '');
   const versionCode = normalizeVersionCode(fd.get('versionCode'));
   const signingMode = app.updatingApp?.hasSavedKey ? 'auto' : currentSigningMode();
+  const outputFormat = currentOutputFormat();
 
   const v = {
     source: currentSource(),
@@ -582,6 +624,7 @@ async function collectValues(form) {
     themeColor: normalizeHexColor(fd.get('themeColor')),
     pullToRefresh: Boolean(form.querySelector('input[name="pullToRefresh"]').checked),
     fullscreen: Boolean(form.querySelector('input[name="fullscreen"]').checked),
+    outputFormat,
     signingMode,
     keystoreBytes: null,
     keystorePass: String(fd.get('keystorePass') || ''),
@@ -706,6 +749,7 @@ async function startBuild(v) {
     minSdk: v.minSdk,
     source: v.source,
     url: v.source === 'website' ? v.url : '',
+    html: (v.source === 'html' && v.html.length <= 100000) ? v.html : '',
     repo: v.source === 'github' ? v.repo : '',
     branch: v.source === 'github' ? v.branch : '',
     folder: v.source === 'github' ? v.folder : '',
@@ -713,6 +757,7 @@ async function startBuild(v) {
     themeColor: v.themeColor,
     fullscreen: v.fullscreen,
     pullToRefresh: v.pullToRefresh,
+    outputFormat: v.outputFormat,
     hasSavedKey: true,
     lastBuildId: id,
     runLabel,
@@ -721,6 +766,8 @@ async function startBuild(v) {
 
   add.set(`${dir}/.ghbuilder-meta.json`, ENC.encode(JSON.stringify({
     packageName: v.packageName,
+    outputFormat: v.outputFormat,
+    forcePackageName: (app.repackagingFrom && v.packageName !== app.repackagingFrom) ? v.packageName : '',
     signingMode: v.signingMode,
     runLabel,
     profile: appProfile,
@@ -840,9 +887,14 @@ async function refreshApps() {
     const releaseByTag = new Map();
     for (const rel of releases) {
       if (!String(rel.tag_name || '').startsWith('build-')) continue;
-      const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
-      if (apk && SAFE_LINK.test(apk.browser_download_url)) {
-        releaseByTag.set(rel.tag_name.slice(6), apk.browser_download_url);
+      const assets = rel.assets || [];
+      const apk = assets.find((a) => a.name.endsWith('.apk') && SAFE_LINK.test(a.browser_download_url));
+      const aab = assets.find((a) => a.name.endsWith('.aab') && SAFE_LINK.test(a.browser_download_url));
+      if (apk || aab) {
+        releaseByTag.set(rel.tag_name.slice(6), {
+          apk: apk ? apk.browser_download_url : null,
+          aab: aab ? aab.browser_download_url : null,
+        });
       }
     }
 
@@ -898,12 +950,26 @@ function renderApps(apps, releaseByTag) {
     updateBtn.addEventListener('click', () => enterUpdateMode(item));
     actions.appendChild(updateBtn);
 
-    const dl = item.lastBuildId ? releaseByTag.get(item.lastBuildId) : null;
-    if (dl) {
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'btn';
+    renameBtn.textContent = t('changePkgBtn');
+    renameBtn.addEventListener('click', () => enterRepackageMode(item));
+    actions.appendChild(renameBtn);
+
+    const relAssets = item.lastBuildId ? releaseByTag.get(item.lastBuildId) : null;
+    if (relAssets?.apk) {
       const a = document.createElement('a');
       a.className = 'btn';
-      a.href = dl;
+      a.href = relAssets.apk;
       a.textContent = t('downloadApk');
+      actions.appendChild(a);
+    }
+    if (relAssets?.aab) {
+      const a = document.createElement('a');
+      a.className = 'btn';
+      a.href = relAssets.aab;
+      a.textContent = t('downloadAab');
       actions.appendChild(a);
     }
 
@@ -1063,10 +1129,16 @@ async function refreshHistory() {
     const byTitle = new Map();
     for (const rel of releases) {
       if (!String(rel.tag_name || '').startsWith('build-')) continue;
-      const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
-      if (apk && SAFE_LINK.test(apk.browser_download_url)) {
-        byTag.set(rel.tag_name.slice(6), apk.browser_download_url);
-        if (rel.name) byTitle.set(rel.name, apk.browser_download_url);
+      const assets = rel.assets || [];
+      const apk = assets.find((a) => a.name.endsWith('.apk') && SAFE_LINK.test(a.browser_download_url));
+      const aab = assets.find((a) => a.name.endsWith('.aab') && SAFE_LINK.test(a.browser_download_url));
+      if (apk || aab) {
+        const entry = {
+          apk: apk ? apk.browser_download_url : null,
+          aab: aab ? aab.browser_download_url : null,
+        };
+        byTag.set(rel.tag_name.slice(6), entry);
+        if (rel.name) byTitle.set(rel.name, entry);
       }
     }
     const meta = readMeta();
@@ -1095,6 +1167,7 @@ async function refreshHistory() {
         }
         if (matchedId) seenTags.add(matchedId);
         seenTags.add(title);
+        const dlEntry = (matchedId ? byTag.get(matchedId) : null) ?? byTitle.get(title) ?? null;
         return {
           id: matchedId || title,
           runId: r.id,
@@ -1105,7 +1178,8 @@ async function refreshHistory() {
           conclusion: r.conclusion,
           failedStep: null,
           logUrl: SAFE_LINK.test(r.html_url) ? r.html_url : null,
-          download: (matchedId ? byTag.get(matchedId) : null) ?? byTitle.get(title) ?? null,
+          downloadApk: dlEntry?.apk ?? null,
+          downloadAab: dlEntry?.aab ?? null,
         };
       });
 
@@ -1124,7 +1198,8 @@ async function refreshHistory() {
           conclusion: null,
           failedStep: null,
           logUrl: `https://github.com/${app.repo}/actions`,
-          download: null,
+          downloadApk: null,
+          downloadAab: null,
         });
       }
     }
@@ -1214,11 +1289,18 @@ function renderHistory(items) {
 
     const actions = document.createElement('div');
     actions.className = 'build-actions';
-    if (item.download) {
+    if (item.downloadApk) {
       const a = document.createElement('a');
       a.className = 'btn btn-primary';
-      a.href = item.download;
+      a.href = item.downloadApk;
       a.textContent = t('downloadApk');
+      actions.appendChild(a);
+    }
+    if (item.downloadAab) {
+      const a = document.createElement('a');
+      a.className = item.downloadApk ? 'btn' : 'btn btn-primary';
+      a.href = item.downloadAab;
+      a.textContent = t('downloadAab');
       actions.appendChild(a);
     }
     if (item.logUrl) {
@@ -1232,7 +1314,7 @@ function renderHistory(items) {
     }
     if (actions.childElementCount > 0) li.appendChild(actions);
 
-    if (item.download) {
+    if (item.downloadApk || item.downloadAab) {
       const hint = document.createElement('p');
       hint.className = 'hint';
       hint.textContent = t('downloadHint');
@@ -1253,7 +1335,7 @@ function logout() {
   closeKeystoreModal();
   for (const timer of app.polls.values()) clearTimeout(timer);
   app.polls.clear();
-  Object.assign(app, { token: null, gh: null, repo: null, user: null, repoList: null, tree: null, apps: [], updatingApp: null, activeKeystore: null });
+  Object.assign(app, { token: null, gh: null, repo: null, user: null, repoList: null, tree: null, apps: [], updatingApp: null, repackagingFrom: null, activeKeystore: null });
   $('#tokenInput').value = '';
   clearUpdateMode();
   showScreen('login');

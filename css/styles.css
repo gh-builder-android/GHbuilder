@@ -924,6 +924,8 @@ input[type="file"] { padding: 8px; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 640px) { .segmented { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .segmented.segmented-2 { grid-template-columns: 1fr; }
 @media (min-width: 640px) { .segmented.segmented-2 { grid-template-columns: 1fr 1fr; } }
+.segmented.segmented-3 { grid-template-columns: 1fr; }
+@media (min-width: 540px) { .segmented.segmented-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .segmented label { position: relative; font-weight: 600; cursor: pointer; min-width: 0; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented span {

@@ -13,6 +13,8 @@ test('project contains the package path and bundled assets', () => {
   const gradle = dec.decode(files.get('app/build.gradle'));
   assert.match(gradle, /applicationId 'com\.example\.app'/);
   assert.match(gradle, /minSdk 24/);
+  assert.match(gradle, /compileSdk 36/);
+  assert.match(gradle, /targetSdk 36/);
 });
 
 test('gradle file starts with plugins block before any statement', () => {

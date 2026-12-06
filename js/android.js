@@ -9,7 +9,7 @@ import {
   VERSION_RE,
   normalizeHexColor,
   normalizeVersionCode,
-} from './validate.js?v=5';
+} from './validate.js?v=6';
 
 const DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 const ENC = new TextEncoder();
@@ -104,7 +104,7 @@ include ':app'
 `);
 
   put('build.gradle', `plugins {
-    id 'com.android.application' version '8.5.2' apply false
+    id 'com.android.application' version '8.9.1' apply false
 }
 `);
 
@@ -120,12 +120,12 @@ def ksPath = System.getenv("KS_PATH")
 
 android {
     namespace '${pkg}'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId '${pkg}'
         minSdk ${spec.minSdk}
-        targetSdk 34
+        targetSdk 36
         versionCode ${versionCode}
         versionName '${spec.versionName}'
     }

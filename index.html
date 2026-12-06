@@ -97,8 +97,8 @@
   }
   </script>
 
-  <link rel="stylesheet" href="css/styles.css?v=5" />
-  <script type="module" src="js/app.js?v=5"></script>
+  <link rel="stylesheet" href="css/styles.css?v=6" />
+  <script type="module" src="js/app.js?v=6"></script>
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skipLink">Skip to content</a>
@@ -411,6 +411,16 @@
                 </label>
                 <label class="perm-chip"><input type="checkbox" id="pullRefreshBox" name="pullToRefresh" checked /><span data-i18n="pullRefreshLabel">Pull down to refresh</span></label>
                 <label class="perm-chip"><input type="checkbox" id="fullscreenBox" name="fullscreen" /><span data-i18n="fullscreenLabel">Fullscreen mode</span></label>
+              </div>
+            </fieldset>
+
+            <!-- আউটপুট ফরম্যাট (APK / Play Store AAB) -->
+            <fieldset class="field" id="outputFormatBox">
+              <legend data-i18n="outputLegend">Output Format</legend>
+              <div class="segmented segmented-3" role="radiogroup">
+                <label><input type="radio" name="outputFormat" value="apk" checked /><span data-i18n="fmtApk">APK (Direct Install)</span></label>
+                <label><input type="radio" name="outputFormat" value="aab" /><span data-i18n="fmtAab">AAB (Google Play Store)</span></label>
+                <label><input type="radio" name="outputFormat" value="both" /><span data-i18n="fmtBoth">APK + AAB</span></label>
               </div>
             </fieldset>
 

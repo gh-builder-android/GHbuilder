@@ -422,7 +422,7 @@ jobs:
 
           { yes || true; } | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
           IFS=',' read -ra SDKS <<< "${{ steps.toolchain.outputs.sdks }}"
-          PKGS=("platform-tools" "build-tools;34.0.0")
+          PKGS=("platform-tools" "build-tools;34.0.0" "build-tools;35.0.0")
           for v in "${SDKS[@]}"; do
             [ -n "$v" ] && PKGS+=("platforms;android-$v")
           done
@@ -464,11 +464,17 @@ jobs:
           import json, os, re, sys
           meta_file, persist_dir = sys.argv[1], sys.argv[2]
           pkg = "default_app"
+          out_fmt = "apk"
+          force_pkg = ""
           if os.path.isfile(meta_file):
             try:
               data = json.load(open(meta_file, 'r', encoding='utf-8'))
               if data.get('packageName'):
                 pkg = data['packageName']
+              if data.get('outputFormat') in ('apk', 'aab', 'both'):
+                out_fmt = data['outputFormat']
+              if data.get('forcePackageName'):
+                force_pkg = str(data['forcePackageName'])
               if isinstance(data.get('profile'), dict):
                 safe = re.sub(r'[^A-Za-z0-9._-]+', '_', pkg) or 'default_app'
                 open(os.path.join(persist_dir, 'apps', f'{safe}.json'), 'w', encoding='utf-8').write(
@@ -476,6 +482,12 @@ jobs:
                 )
             except Exception:
               pass
+          env_path = os.environ.get('GITHUB_ENV')
+          if env_path:
+            with open(env_path, 'a', encoding='utf-8') as ef:
+              ef.write(f"OUTPUT_FORMAT={out_fmt}\n")
+              if force_pkg:
+                ef.write(f"FORCE_PKG={force_pkg}\n")
           print(re.sub(r'[^A-Za-z0-9._-]+', '_', pkg) or 'default_app')
           PYEOF
           )
@@ -646,10 +658,17 @@ jobs:
           USE_WRAPPER="${{ steps.toolchain.outputs.use_wrapper }}"
           export GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8"
 
+          OUT_FMT="${OUTPUT_FORMAT:-apk}"
+
           if [ "$MODE" = "flutter" ]; then
             cd "$TARGET"
             flutter pub get
-            flutter build apk --release || flutter build apk --debug
+            if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
+              flutter build apk --release || flutter build apk --debug
+            fi
+            if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
+              flutter build appbundle --release
+            fi
             exit 0
           fi
 
@@ -699,6 +718,10 @@ jobs:
                           } catch (Throwable ignored) {}
                       }
                   } catch (Throwable ignored) {}
+                  def forcePkg = System.getenv("FORCE_PKG")
+                  if (forcePkg != null && !forcePkg.trim().isEmpty()) {
+                      try { dsl.defaultConfig.applicationId = forcePkg.trim() } catch (Throwable ignored) {}
+                  }
                   try {
                       dsl.lint.abortOnError = false
                       dsl.lint.checkReleaseBuilds = false
@@ -799,18 +822,28 @@ jobs:
               return 1
             }
 
-            if [ "$HAS_KS" = "yes" ]; then
-              run_gradle assembleRelease || run_gradle assembleDebug || run_gradle :app:assembleDebug
-            else
-              run_gradle assembleDebug || run_gradle :app:assembleDebug || run_gradle assembleRelease
+            if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
+              if [ "$HAS_KS" = "yes" ]; then
+                run_gradle assembleRelease || run_gradle assembleDebug || run_gradle :app:assembleDebug
+              else
+                run_gradle assembleDebug || run_gradle :app:assembleDebug || run_gradle assembleRelease
+              fi
+            fi
+            if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
+              run_gradle bundleRelease || run_gradle :app:bundleRelease
             fi
             exit 0
           fi
 
-          if [ "$HAS_KS" = "yes" ]; then
-            gradle -p "$TARGET" assembleRelease --no-daemon --console=plain
-          else
-            gradle -p "$TARGET" assembleDebug --no-daemon --console=plain
+          if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
+            if [ "$HAS_KS" = "yes" ]; then
+              gradle -p "$TARGET" assembleRelease --no-daemon --console=plain
+            else
+              gradle -p "$TARGET" assembleDebug --no-daemon --console=plain
+            fi
+          fi
+          if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
+            gradle -p "$TARGET" bundleRelease --no-daemon --console=plain
           fi
 
       - name: Publish GitHub release
@@ -820,16 +853,21 @@ jobs:
           set -euo pipefail
           TARGET="${{ steps.detect.outputs.target_dir }}"
           ROOT_DIR="${{ steps.detect.outputs.root_dir }}"
-          APK=$(python3 - "$TARGET" "$ROOT_DIR" << 'PYEOF'
+          OUT_FMT="${OUTPUT_FORMAT:-apk}"
+
+          find_artifact() {
+            local ext="$1"
+            python3 - "$ext" "$TARGET" "$ROOT_DIR" << 'PYEOF'
           import os, sys
+          ext = sys.argv[1]
           cands = []
-          for base in sys.argv[1:]:
+          for base in sys.argv[2:]:
             if not base or not os.path.isdir(base):
               continue
             for dp, _, fns in os.walk(base):
               for fn in fns:
                 low = fn.lower()
-                if not low.endswith('.apk') or low.endswith('-androidtest.apk') or low.endswith('-test.apk'):
+                if not low.endswith(ext) or low.endswith('-androidtest.apk') or low.endswith('-test.apk'):
                   continue
                 fp = os.path.join(dp, fn)
                 score = 0
@@ -841,16 +879,36 @@ jobs:
           cands.sort()
           print(cands[0][1] if cands else '')
           PYEOF
-          )
-          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-            echo "::error::কোনো APK আউটপুট পাওয়া যায়নি"
+          }
+
+          ASSETS=()
+          if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
+            APK=$(find_artifact ".apk")
+            if [ -n "$APK" ] && [ -f "$APK" ]; then
+              OUT_APK="$RUNNER_TEMP/app-$BUILD_ID.apk"
+              cp "$APK" "$OUT_APK"
+              ASSETS+=("$OUT_APK")
+            fi
+          fi
+          if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
+            AAB=$(find_artifact ".aab")
+            if [ -n "$AAB" ] && [ -f "$AAB" ]; then
+              OUT_AAB="$RUNNER_TEMP/app-$BUILD_ID.aab"
+              cp "$AAB" "$OUT_AAB"
+              if [ "${HAS_KS:-no}" = "yes" ] && ! jarsigner -verify "$OUT_AAB" >/dev/null 2>&1; then
+                jarsigner -keystore "$KS_PATH" -storepass "$KS_PASS" -keypass "$KS_KEY_PASS" -sigalg SHA256withRSA -digestalg SHA-256 "$OUT_AAB" "$KS_ALIAS"
+              fi
+              ASSETS+=("$OUT_AAB")
+            fi
+          fi
+
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "::error::কোনো APK/AAB আউটপুট পাওয়া যায়নি"
             exit 1
           fi
-          OUT="$RUNNER_TEMP/app-$BUILD_ID.apk"
-          cp "$APK" "$OUT"
           REL_TITLE="${RUN_LABEL:-build-$BUILD_ID}"
           gh release delete "build-$BUILD_ID" -y >/dev/null 2>&1 || true
-          gh release create "build-$BUILD_ID" "$OUT" \
+          gh release create "build-$BUILD_ID" "${ASSETS[@]}" \
             --title "$REL_TITLE" \
             --notes "GHbuilder দিয়ে তৈরি" \
             --target "$GITHUB_SHA"

@@ -222,6 +222,13 @@ const MESSAGES = {
     ksCopied: 'Copied!',
     ksNotFound: 'No saved keystore was found yet for this package in .ghbuilder/keys/. Finish at least one build first (or check if you used global GitHub Secrets).',
     ksWarn: 'Keep this .jks file and passwords strictly private. If lost, you will not be able to update existing installs or Play Store releases.',
+    outputLegend: 'Output Format',
+    fmtApk: 'APK (Direct Install)',
+    fmtAab: 'AAB (Google Play Store)',
+    fmtBoth: 'APK + AAB',
+    downloadAab: 'Download AAB (Play Store)',
+    changePkgBtn: 'Change Package',
+    repackNotice: 'Changing package name for {name} (version code {code} stays unchanged)',
   },
 
   bn: {
@@ -411,6 +418,13 @@ const MESSAGES = {
     ksCopied: 'কপি হয়েছে!',
     ksNotFound: 'এই প্যাকেজের জন্য .ghbuilder/keys/ ফোল্ডারে এখনো কোনো কী-স্টোর পাওয়া যায়নি। প্রথম বিল্ড শেষ হলে অটো সংরক্ষিত হবে (অথবা আপনি গ্লোবাল GitHub Secrets ব্যবহার করেছেন)।',
     ksWarn: 'এই .jks ফাইল ও পাসওয়ার্ড গোপন রাখুন। এগুলো হারালে আগের অ্যাপের ওপর নতুন আপডেট বা Play Store রিলিজ দেওয়া যাবে না।',
+    outputLegend: 'আউটপুট ফরম্যাট',
+    fmtApk: 'APK (সরাসরি ইনস্টল)',
+    fmtAab: 'AAB (Google Play Store)',
+    fmtBoth: 'APK ও AAB উভয়',
+    downloadAab: 'AAB ডাউনলোড (Play Store)',
+    changePkgBtn: 'প্যাকেজ নাম বদলান',
+    repackNotice: '{name}-এর প্যাকেজ নাম পরিবর্তন হচ্ছে (ভার্সন কোড {code} অপরিবর্তিত থাকবে)',
   },
 
   es: {
@@ -600,6 +614,13 @@ const MESSAGES = {
     ksCopied: '¡Copiado!',
     ksNotFound: 'No se encontró ningún keystore guardado aún en .ghbuilder/keys/ para este paquete. Completa al menos una compilación primero.',
     ksWarn: 'Guarda este archivo .jks y sus contraseñas en secreto. Si los pierdes, no podrás actualizar instalaciones existentes ni en Play Store.',
+    outputLegend: 'Formato de salida',
+    fmtApk: 'APK (Instalación directa)',
+    fmtAab: 'AAB (Google Play Store)',
+    fmtBoth: 'APK + AAB',
+    downloadAab: 'Descargar AAB (Play Store)',
+    changePkgBtn: 'Cambiar paquete',
+    repackNotice: 'Cambiando nombre de paquete de {name} (el código de versión {code} no cambia)',
   },
 
   zh: {
@@ -789,6 +810,13 @@ const MESSAGES = {
     ksCopied: '已复制！',
     ksNotFound: '暂未在 .ghbuilder/keys/ 中找到该包名的签名密钥。请先完成至少一次构建。',
     ksWarn: '请妥善保管此 .jks 文件和密码，切勿泄露。若丢失将无法覆盖更新已安装的应用或发布到 Play Store。',
+    outputLegend: '输出格式',
+    fmtApk: 'APK (直接安装)',
+    fmtAab: 'AAB (Google Play 商店)',
+    fmtBoth: 'APK + AAB',
+    downloadAab: '下载 AAB (Play 商店)',
+    changePkgBtn: '更改包名',
+    repackNotice: '正在更改 {name} 的包名（版本号 {code} 保持不变）',
   },
 
   hi: {
@@ -978,6 +1006,13 @@ const MESSAGES = {
     ksCopied: 'कॉपी हो गया!',
     ksNotFound: 'इस पैकेज के लिए .ghbuilder/keys/ में अभी तक कोई कीस्टोर नहीं मिला। पहले कम से कम एक बिल्ड पूरा करें।',
     ksWarn: 'इस .jks फ़ाइल और पासवर्ड को गोपनीय रखें। खो जाने पर आप पुराने ऐप पर अपडेट इंस्टॉल या Play Store रिलीज़ नहीं कर पाएंगे।',
+    outputLegend: 'आउटपुट फ़ॉर्मेट',
+    fmtApk: 'APK (सीधा इंस्टॉल)',
+    fmtAab: 'AAB (Google Play Store)',
+    fmtBoth: 'APK + AAB',
+    downloadAab: 'AAB डाउनलोड (Play Store)',
+    changePkgBtn: 'पैकेज नाम बदलें',
+    repackNotice: '{name} का पैकेज नाम बदला जा रहा है (वर्ज़न कोड {code} वही रहेगा)',
   },
 
   ar: {
@@ -1167,6 +1202,13 @@ const MESSAGES = {
     ksCopied: 'تم النسخ!',
     ksNotFound: 'لم يتم العثور على مفتاح محفوظ لهذه الحزمة في .ghbuilder/keys/ بعد. أكمل بناءً واحداً على الأقل أولاً.',
     ksWarn: 'احتفظ بملف .jks وكلمات المرور بسرية تامة. عند فقدانها لن تتمكن من تحديث التطبيق أو رفعه لـ Play Store.',
+    outputLegend: 'صيغة الإخراج',
+    fmtApk: 'APK (تثبيت مباشر)',
+    fmtAab: 'AAB (متجر Google Play)',
+    fmtBoth: 'APK + AAB',
+    downloadAab: 'تنزيل AAB (Play Store)',
+    changePkgBtn: 'تغيير اسم الحزمة',
+    repackNotice: 'تغيير اسم الحزمة لـ {name} (رقم الإصدار {code} يبقى كما هو)',
   },
 };
 

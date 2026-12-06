@@ -32,3 +32,9 @@ test('workflow uses dynamic Gradle version with AGP 9.x support and no broken se
   assert.match(wf, /gradle-version:\s*\$\{\{\s*steps\.toolchain\.outputs\.gradle_version\s*\}\}/);
   assert.match(wf, /9\.3\.1/);
 });
+
+test('workflow supports Google Play AAB output and package-name override', () => {
+  assert.match(wf, /bundleRelease/);
+  assert.match(wf, /OUTPUT_FORMAT/);
+  assert.match(wf, /FORCE_PKG/);
+});
