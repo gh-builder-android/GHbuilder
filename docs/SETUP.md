@@ -1,105 +1,97 @@
-# GHbuilder সেটআপ গাইড
+# GHbuilder Setup & User Guide
 
-এই গাইডে তিনটি ধাপ: GHbuilder নিজের অ্যাকাউন্টে চালু করা, token বানানো, এবং প্রথম APK বানানো। কোনো server, database বা অন্য সার্ভিস লাগে না।
+**GHbuilder** is an open-source, zero-server web studio that turns any Website URL, HTML code, ZIP archive, or GitHub repository into a **release-signed Android APK** directly inside your own private GitHub repository using **GitHub Actions**.
+
+- **Official Repository:** https://github.com/gh-builder-android/GHbuilder
+- **Live Web Studio:** https://gh-builder-android.github.io/GHbuilder/
+- **Official Android APK Releases:** https://github.com/gh-builder-android/GHbuilder/releases
+- **Typical Build Time:** **5–10 minutes** on GitHub Actions Linux runners
 
 ---
 
-## ধাপ ১: GHbuilder fork করুন ও Pages চালু করুন
+## Step 1: Launch GHbuilder (Live Studio or Your Own Fork)
 
-1. GHbuilder repo-র পেজে **Fork** বোতামে ক্লিক করুন। নাম `GHbuilder` রাখুন (অন্য নাম দিলে প্যানেলের URL বদলাবে)।
-2. আপনার fork-এ যান: **Settings → Pages**।
-3. **Build and deployment → Source**: `Deploy from a branch`।
-4. **Branch**: `main`, folder: `/ (root)`, তারপর **Save**।
-5. কয়েক মিনিট পর প্যানেল খুলবে: `https://<আপনার-username>.github.io/GHbuilder/`
+You can use the live web panel or official Android APK directly, or host your own copy on GitHub Pages:
 
-## ধাপ ২: নিজের private build repo তৈরি করুন
+1. Open `https://github.com/gh-builder-android/GHbuilder` and click **Fork** (keep the repository name `GHbuilder`).
+2. In your forked repository, go to **Settings → Pages**.
+3. Under **Build and deployment → Source**, choose `Deploy from a branch`, select **Branch** `main` and folder `/ (root)`, then click **Save**.
+4. After 1–2 minutes, your studio will be live at `https://<your-username>.github.io/GHbuilder/`.
 
-1. https://github.com/new
-2. নাম দিন, যেমন `my-apk-builds`।
-3. **Private** নির্বাচন করুন। **এটি অবশ্যই private রাখুন।** সোর্স ফাইল git history-তে থেকে যায়।
-4. README যোগ করার দরকার নেই, প্যানেল নিজে যোগ করবে।
+---
 
-## ধাপ ৩: Fine-grained token বানান
+## Step 2: Create a GitHub Classic Token
 
-1. https://github.com/settings/personal-access-tokens/new
-2. **Token name:** `GHbuilder`
-3. **Expiration:** আপনার পছন্দমতো (৩০–৯০ দিন ভালো)।
-4. **Repository access:** **Only select repositories** → শুধু ধাপ ২-এর repo বেছে নিন।
-5. **Permissions** (Repository permissions):
+You do **not** need to create a build repository manually. You only need a **GitHub Classic Personal Access Token**:
 
-| Permission | মান |
+1. Click **Create GitHub Classic Token** on the GHbuilder login screen (or open https://github.com/settings/tokens/new?scopes=repo,workflow&description=GHbuilder).
+2. Make sure these **two scopes** are selected:
+   - `repo` — Allows GHbuilder to automatically create your private `ghbuilder-studio` build repository on first sign-in and store release APKs.
+   - `workflow` — Allows installing and triggering the Android APK builder workflow (`.github/workflows/build-apk.yml`) via GitHub Actions.
+3. Choose an expiration period, click **Generate token**, and copy your token (`ghp_...`).
+
+> For security, your token stays strictly in your browser and communicates directly with `https://api.github.com`. Never share your token with anyone.
+
+---
+
+## Step 3: Connect & Auto-Initialize Your Private Workspace
+
+1. Open GHbuilder and choose your preferred language from the top picker (supports 20 world languages with automatic LTR/RTL layout).
+2. Paste your **GitHub Classic Token**.
+3. Optionally check **Remember on this device** on personal devices (under **Advanced**, you can also enter a custom `username/repo` name if desired).
+4. Click **Connect & Continue**.
+5. On your first connection, GHbuilder automatically creates a **private** `ghbuilder-studio` repository in your GitHub account and installs the Android build workflow.
+
+---
+
+## Step 4: Build Your First Signed APK
+
+Go to the **New Build** tab and choose one of the four build sources:
+
+| Source | How It Works |
 |---|---|
-| Contents | Read and write |
-| Actions | Read and write |
-| Workflows | Read and write |
-| Metadata | Read-only (স্বয়ংক্রিয়) |
+| **Website** | Enter any `https://` or `http://` URL. Compiles a native Android WebView APK with custom status bar color, pull-to-refresh, fullscreen mode, and offline retry UI. |
+| **HTML code** | Paste standalone HTML/CSS/JS code to package an offline Android app. |
+| **ZIP file** | No file-size limit — large ZIP archives automatically split into chunks in your browser and reassemble in GitHub Actions. Supports Web, React/Vite, Capacitor, Flutter, and Native Android/Gradle projects. |
+| **GitHub repo** | Pick a repository from your account or paste any GitHub repo URL (full repo or subfolder). Auto-detects Native Android (Gradle / Kotlin / AGP up to 9.x & Gradle 9.3.1), Flutter, Capacitor, and Web projects. |
 
-6. **Generate token** → কপি করুন। এটি একবারই দেখানো হবে।
+**App Configuration & Permissions:**
+- **App Name & Package Name:** For example `My App` and `com.example.myapp`
+- **Version & Minimum Android:** Choose Minimum Android from API 21 (Android 5.0) to API 34 (Android 14); generated apps target modern Android SDK 35/36.
+- **App Icon:** Upload PNG, JPG, WebP, or SVG — GHbuilder automatically generates all Android mipmap icon densities.
+- **Permissions:** Toggle only the Android permissions your app needs (Internet, Camera, Microphone, GPS Location, Storage/Files, Android 13+ Notifications).
 
-> Token শুধু ওই একটি repo-তে কাজ করবে। অন্য কোনো repo বা আপনার অ্যাকাউন্টের বাকি অংশে ঢুকতে পারবে না। তবু কাউকে শেয়ার করবেন না।
-
-## ধাপ ৪: প্যানেলে সংযুক্ত করুন
-
-1. প্যানেল খুলুন।
-2. **GitHub token** ঘরে token পেস্ট করুন।
-3. **Build repo** ঘরে লিখুন: `আপনার-username/my-apk-builds`।
-4. **সংযুক্ত করুন** চাপুন।
-5. প্রথমবার **সেটআপ করুন** বোতাম আসবে। চাপুন। এতে build workflow repo-তে বসে যাবে।
-
-এরপর **নতুন বিল্ড** ট্যাব থেকে প্রথম APK বানান।
+Click **Build Signed APK**. After **5–10 minutes**, download your release-signed APK from **History** or **My Apps**.
 
 ---
 
-## কোন উৎসে কী দিবেন
+## Release Signing, Updates (v2+) & Keystore Export
 
-| উৎস | দিতে হবে |
+1. **Automatic Persistent Keystore:** On the first build of any package name, GHbuilder generates and saves a unique release keystore (`.jks` + credentials `.json`) inside `.ghbuilder/keys/` in your private `ghbuilder-studio` repository. All future **v2, v3+** updates install seamlessly over **v1**.
+2. **Custom Keystore Upload:** You can also upload your own `.jks` or `.keystore` file with password and alias in the build form.
+3. **Global GitHub Secrets Fallback (Optional):** Repository Actions secrets (`KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) are supported as a global fallback.
+4. **One-Click Updates & Keystore Backup:** In **My Apps**, click **Build Update** to pre-fill app settings and increment `versionCode` automatically. Click the **Keystore** (key icon) button on any app card to download its `.jks` file and view or copy its `Keystore Password`, `Key Alias`, and `Key Password`.
+
+> Keep your `.jks` file and passwords strictly private. If lost, you will not be able to install updates over existing installations or publish updates to Google Play Store.
+
+---
+
+## Troubleshooting
+
+| Issue | Cause & Fix |
 |---|---|
-| ওয়েবসাইট | https-এর একটি URL। অ্যাপ সেটি WebView-তে খুলবে |
-| HTML কোড | একটি পূর্ণ HTML পেজ। এটি index.html হিসেবে ব্যবহৃত হবে |
-| ZIP ফাইল | ওয়েব প্রজেক্টের ZIP। মূলে বা একটি ফোল্ডারের ভেতরে `index.html` থাকতে হবে। সর্বোচ্চ ৪০ MB |
-| GitHub repo | আপনার যে repo-তে token-এর অনুমতি আছে, সেটি বেছে নিন। Folder-এ `index.html` থাকতে হবে। সর্বোচ্চ ৩০০ ফাইল |
-
-প্রতিটি বিল্ডের জন্য: অ্যাপের নাম, প্যাকেজ নাম (যেমন `com.example.myapp`), সংস্করণ, ন্যূনতম Android, এবং ঐচ্ছিক PNG আইকন (বর্গাকার, কমপক্ষে 192×192)।
-
----
-
-## Signed APK (Play Store-এর জন্য, ঐচ্ছিক)
-
-প্রথমে একটি keystore তৈরি করুন (Android Studio বা `keytool`)। তারপর এই Actions secrets যোগ করুন: repo → **Settings → Secrets and variables → Actions → New repository secret**।
-
-| Secret | মান |
-|---|---|
-| `KEYSTORE_B64` | keystore ফাইলের base64 (`base64 -w0 release.jks`) |
-| `KEYSTORE_PASSWORD` | keystore-এর password |
-| `KEY_ALIAS` | key-এর alias |
-| `KEY_PASSWORD` | key-এর password |
-
-Secret যোগ হলে পরের বিল্ডগুলো signed release APK হবে। না থাকলে debug APK।
-
-> keystore হারালে Play Store-এ আপডেট দেওয়া যাবে না। এর backup নিজের কাছে রাখুন।
+| Missing `workflow` permission error | Ensure both `repo` and `workflow` scopes are enabled on your GitHub Classic Token. |
+| Invalid or expired token | Check that you copied the full token without extra spaces, or generate a fresh Classic Token. |
+| Build does not start | Verify GitHub Actions is enabled in your private repo: **Settings → Actions → General → Allow all actions**. |
+| Build fails | Open **Build log** in the **History** tab to inspect exact Gradle, Flutter, or SDK logs. |
+| APK download link does not open | You must be signed into your GitHub account in the browser to download release assets from your private repository. |
+| Keystore not found in modal | Keystores are created in `.ghbuilder/keys/` after the first build completes (unless you used global GitHub Secrets). |
 
 ---
 
-## সমস্যা সমাধান
+## Security & Privacy
 
-| সমস্যা | কারণ ও সমাধান |
-|---|---|
-| "Resource not accessible by personal access token" বা সেটআপে 403 | token-এ **Workflows: Read and write** নেই। Token Edit করে যোগ করুন (নতুন token লাগবে না) |
-| "লেখার অনুমতি নেই" | token-এ Contents ও Actions-এ Read and write আছে কি না দেখুন, এবং repo-টি token-এ বেছে নেওয়া হয়েছে কি না |
-| "Token বৈধ নয়" | token মেয়াদোত্তীর্ণ বা ভুল কপি হয়েছে। নতুন token বানান |
-| বিল্ড শুরু হচ্ছে না | Actions চালু আছে কি না: repo → Settings → Actions → General → Allow all actions |
-| "index.html পাওয়া যায়নি" | ZIP বা folder-এর মূলে index.html রাখুন |
-| "বিল্ড ব্যর্থ" | বিল্ড ইতিহাসে **বিল্ড লগ** খুলে দেখুন। Gradle বা SDK-এর ত্রুটি সেখানে থাকে |
-| ডাউনলোড খুলছে না | ডাউনলোড লিংক GitHub-এ লগইন করা থাকলেই কাজ করে |
-| Workflow-এর নতুন সংস্করণ আছে | প্যানেল সেটআপ স্ক্রিনে **আপডেট করুন** দেখালে চাপুন |
-| Push/cleanup ব্যর্থ লগে warning | repo-তে branch protection থাকলে সেটি বন্ধ করুন বা বাদ দিন। বিল্ড তবু চলে |
-
----
-
-## নিরাপত্তা-সংক্রান্ত নোট
-
-- Token আপনার ব্রাউজারে থাকে এবং শুধু GitHub-এর API-তে যায়। অন্য কোথাও পাঠানো হয় না।
-- "এই ডিভাইসে মনে রাখুন" চালু না করলে token ব্রাউজার বন্ধ করলে মুছে যায়।
-- সর্বজনীন বা অন্যের কম্পিউটারে "মনে রাখুন" চালু করবেন না। সেখানে token মুছে ফেলতে **এই ডিভাইস থেকে token মুছুন** ব্যবহার করুন।
-- প্যানেল বাইরের কোনো script লোড করে না (Content Security Policy দিয়ে বন্ধ)।
-- Build repo private রাখুন, এবং token মেয়াদের শেষে নতুন বানান।
+- Your GitHub Classic Token stays in browser storage (`localStorage` or `sessionStorage`) and only communicates with `https://api.github.com`.
+- Strict Content Security Policy (`default-src 'self'`) prevents external scripts or third-party trackers.
+- Temporary source files pushed for a build are automatically cleaned from the repository after publishing the APK release.
+- Keep your build repository **Private**, and click **Remove token from this device** in **Settings** when using a shared device.
