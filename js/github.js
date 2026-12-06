@@ -1,0 +1,210 @@
+/**
+ * GitHub REST API ক্লায়েন্ট। সব কল ব্রাউজার থেকে সরাসরি api.github.com-এ যায়।
+ * Token শুধু Authorization header-এ যায়; URL, log বা DOM-এ কখনো বসে না।
+ */
+const API = 'https://api.github.com';
+const BASE_HEADERS = {
+  Accept: 'application/vnd.github+json',
+  'X-GitHub-Api-Version': '2022-11-28',
+};
+export const WORKFLOW_FILE = 'build-apk.yml';
+
+export class GitHubError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function bytesToBase64(bytes) {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+export function base64ToBytes(b64) {
+  const binary = atob(String(b64).replace(/\s+/g, ''));
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+async function toBytes(content) {
+  if (content instanceof Uint8Array) return content;
+  if (typeof Blob !== 'undefined' && content instanceof Blob) {
+    return new Uint8Array(await content.arrayBuffer());
+  }
+  throw new TypeError('Unsupported content type');
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function createGitHub(token) {
+  async function request(path, { method = 'GET', body } = {}) {
+    const url = path.startsWith('https://') ? path : `${API}${path}`;
+    const headers = { ...BASE_HEADERS, Authorization: `Bearer ${token}` };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+    if (!res.ok) {
+      let message = '';
+      try { message = (await res.json()).message || ''; } catch { /* ignore */ }
+      if (res.status === 401) message = 'Token বৈধ নয় বা মেয়াদ শেষ';
+      if (res.status === 403 && !message) message = 'অনুমতি নেই';
+      throw new GitHubError(res.status, message || `GitHub ত্রুটি ${res.status}`);
+    }
+    if (res.status === 204) return null;
+    return res.json();
+  }
+
+  async function commitFiles(repo, branch, { add, remove = [], message, onProgress }) {
+    const uploadedShas = new Map();
+    const total = add.size;
+    let done = 0;
+
+    for (const [path, content] of add) {
+      const bytes = await toBytes(content);
+      const blob = await request(`/repos/${repo}/git/blobs`, {
+        method: 'POST',
+        body: { content: bytesToBase64(bytes), encoding: 'base64' },
+      });
+      uploadedShas.set(path, blob.sha);
+      done += 1;
+      if (onProgress) onProgress(done, total, 'blob');
+    }
+
+    if (onProgress) onProgress(total, total, 'commit');
+
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const ref = await request(`/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`);
+        const parent = ref.object.sha;
+        const parentCommit = await request(`/repos/${repo}/git/commits/${parent}`);
+        const entries = [];
+        for (const [path, sha] of uploadedShas) {
+          entries.push({ path, mode: '100644', type: 'blob', sha });
+        }
+        for (const path of remove) entries.push({ path, mode: '100644', type: 'blob', sha: null });
+        const tree = await request(`/repos/${repo}/git/trees`, {
+          method: 'POST',
+          body: { base_tree: parentCommit.tree.sha, tree: entries },
+        });
+        const commit = await request(`/repos/${repo}/git/commits`, {
+          method: 'POST',
+          body: { message, tree: tree.sha, parents: [parent] },
+        });
+        await request(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
+          method: 'PATCH',
+          body: { sha: commit.sha, force: false },
+        });
+        return commit.sha;
+      } catch (err) {
+        const retryable = err instanceof GitHubError && (err.status === 409 || err.status === 422);
+        if (!retryable || attempt === 3) throw err;
+        await sleep(800);
+      }
+    }
+    throw new GitHubError(500, 'commit ব্যর্থ');
+  }
+
+  return {
+    request,
+    commitFiles,
+    getUser: () => request('/user'),
+    async getRepo(repo) {
+      try {
+        return await request(`/repos/${repo}`);
+      } catch (err) {
+        if (err instanceof GitHubError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    async createRepo(name, { description = 'GHbuilder private Android APK workspace' } = {}) {
+      const repo = await request('/user/repos', {
+        method: 'POST',
+        body: { name, private: true, auto_init: true, description },
+      });
+      await sleep(1200);
+      return repo;
+    },
+    listRepos: () =>
+      request('/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member'),
+    listBranches: (repo) => request(`/repos/${repo}/branches?per_page=100`),
+    getTree: (repo, branch) => request(`/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`),
+    getBlob: (repo, sha) => request(`/repos/${repo}/git/blobs/${sha}`),
+    async listDir(repo, path) {
+      try {
+        const res = await request(`/repos/${repo}/contents/${path}`);
+        return Array.isArray(res) ? res : [];
+      } catch (err) {
+        if (err instanceof GitHubError && err.status === 404) return [];
+        throw err;
+      }
+    },
+    async getContent(repo, path) {
+      try {
+        return await request(`/repos/${repo}/contents/${path}`);
+      } catch (err) {
+        if (err instanceof GitHubError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    putContent: (repo, path, bytes, message, sha) =>
+      request(`/repos/${repo}/contents/${path}`, {
+        method: 'PUT',
+        body: { message, content: bytesToBase64(bytes), ...(sha ? { sha } : {}) },
+      }),
+    async dispatch(repo, branch, buildId, runLabel) {
+      const inputs = runLabel ? { build_id: buildId, run_label: runLabel } : { build_id: buildId };
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        try {
+          return await request(`/repos/${repo}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
+            method: 'POST',
+            body: { ref: branch, inputs },
+          });
+        } catch (err) {
+          const retryable = err instanceof GitHubError && (err.status === 404 || err.status === 422);
+          if (!retryable || attempt === 5) throw err;
+          await sleep(1500);
+        }
+      }
+      return null;
+    },
+    async listRuns(repo) {
+      try {
+        const data = await request(
+          `/repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=50`,
+        );
+        return data.workflow_runs ?? [];
+      } catch (err) {
+        if (err instanceof GitHubError && err.status === 404) return [];
+        throw err;
+      }
+    },
+    async listRunJobs(repo, runId) {
+      try {
+        const data = await request(`/repos/${repo}/actions/runs/${runId}/jobs`);
+        return data.jobs ?? [];
+      } catch {
+        return [];
+      }
+    },
+    async listReleases(repo) {
+      try {
+        return (await request(`/repos/${repo}/releases?per_page=50`)) ?? [];
+      } catch {
+        return [];
+      }
+    },
+  };
+}

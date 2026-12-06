@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f5f7fc" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0a0f1d" media="(prefers-color-scheme: dark)" />
+  <meta name="referrer" content="no-referrer" />
+  <!-- GitHub Pages header সেট করতে পারে না, তাই CSP meta ব্যবহার। বাইরের script বা frame বন্ধ। -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
+
+  <title>GHbuilder — Free Cloud Android APK Builder on GitHub</title>
+  <meta name="description" content="Convert any website URL, HTML code, ZIP archive, or GitHub repository into a signed Android APK using GitHub Actions. Free, private, no server needed." />
+  <meta name="keywords" content="GHbuilder, GitHub APK builder, Website to APK, Web2APK, ZIP to APK, GitHub repo to APK, Android APK GitHub Actions, signed APK generator, Flutter APK builder" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+  <link rel="canonical" href="https://gh-builder-android.github.io/GHbuilder/" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GHbuilder" />
+  <meta property="og:title" content="GHbuilder — Free Cloud Android APK Builder on GitHub" />
+  <meta property="og:description" content="Turn any website, HTML, ZIP, or GitHub repo into a signed Android APK inside your own private GitHub repository in 5–10 minutes." />
+  <meta property="og:url" content="https://gh-builder-android.github.io/GHbuilder/" />
+  <meta property="og:locale" content="en_US" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="GHbuilder — Cloud Android APK Builder on GitHub" />
+  <meta name="twitter:description" content="Convert websites, HTML, chunked ZIPs, and any GitHub repo into signed Android APKs in 5–10 minutes via GitHub Actions." />
+
+  <!-- Schema.org Structured Data for Search & AI Discovery -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "GHbuilder",
+        "alternateName": "GHbuilder Android APK Studio",
+        "url": "https://gh-builder-android.github.io/GHbuilder/",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Web, Android",
+        "isAccessibleForFree": true,
+        "license": "https://opensource.org/licenses/MIT",
+        "codeRepository": "https://github.com/gh-builder-android/GHbuilder",
+        "sameAs": [
+          "https://github.com/gh-builder-android/GHbuilder"
+        ],
+        "description": "Zero-server web studio that turns any website, HTML code, ZIP archive, or GitHub repository into a release-signed Android APK using your own private GitHub Actions runner.",
+        "featureList": [
+          "Website URL to Android WebView APK with selectable permissions",
+          "Unlimited size chunked ZIP archive to APK builds",
+          "Native Android, Gradle, AGP, Flutter, Capacitor, and React/Vite GitHub repository compilation",
+          "Automatic private workspace repository setup (ghbuilder-studio)",
+          "Persistent per-package release keystore signing for seamless v2+ app updates",
+          "20 world languages including English, Bengali, Spanish, Chinese, Hindi, and Arabic"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How long does it take to build an Android APK in GHbuilder?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Cloud APK builds run on GitHub Actions and typically take 5 to 10 minutes depending on whether the project is WebView-based, Flutter, or native Gradle."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need to create a GitHub repository manually?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. When you connect your GitHub Classic Token with repo and workflow permissions, GHbuilder automatically creates a private ghbuilder-studio repository and installs the build workflow."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do app updates (v2, v3) stay compatible with v1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "GHbuilder automatically generates and stores a persistent release keystore per package name inside .ghbuilder/keys/ in your private repository, or uses your uploaded .jks/.keystore file."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <link rel="stylesheet" href="css/styles.css?v=5" />
+  <script type="module" src="js/app.js?v=5"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skipLink">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button id="brandReload" class="brand" type="button" title="Refresh GHbuilder" aria-label="Refresh GHbuilder">
+        <svg class="brand-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <rect width="24" height="24" rx="6" fill="currentColor" opacity="0.14"/>
+          <path d="M12 5L19 18H5L12 5Z" fill="currentColor"/>
+        </svg>
+        <span class="brand-name">GHbuilder</span>
+      </button>
+
+      <div class="user-area">
+        <a class="btn btn-ghost btn-sm src-link" href="https://github.com/gh-builder-android/GHbuilder" target="_blank" rel="noopener noreferrer" title="GitHub Source Code" aria-label="GitHub source code">
+          <svg class="gh-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+          </svg>
+          <span class="src-label" data-i18n="sourceCodeBtn">Source</span>
+        </a>
+
+        <label class="lang-picker">
+          <span class="sr-only" data-i18n="langLabel">Language</span>
+          <select id="langSelect" aria-label="Language">
+            <option value="en">English</option>
+          </select>
+        </label>
+
+        <div id="userBox" class="user-box" hidden>
+          <span class="user-chip" id="whoami"></span>
+          <button id="logoutBtn" class="btn btn-ghost btn-sm logout-btn" type="button" title="Log out">
+            <svg class="logout-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2H3.5A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14H6"/>
+              <path d="M10.5 11.5L14 8l-3.5-3.5"/>
+              <path d="M14 8H6"/>
+            </svg>
+            <span data-i18n="logout">Log out</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <!-- ============ ০. লোডিং স্ক্রিন (কানেক্টিং / সেশন চেক) ============ -->
+    <section id="bootOverlay" class="boot-screen" aria-live="polite" hidden>
+      <div class="boot-card">
+        <div class="boot-orbit" aria-hidden="true">
+          <span class="orbit-ring"></span>
+          <svg class="orbit-logo" viewBox="0 0 24 24" width="28" height="28">
+            <path d="M12 4L20 19H4L12 4Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <h2 class="boot-title">GHbuilder</h2>
+        <p id="bootMessage" class="boot-msg" data-i18n="bootLoading">Connecting to your GitHub workspace…</p>
+        <div class="boot-bar" aria-hidden="true"><span class="boot-bar-fill"></span></div>
+      </div>
+    </section>
+
+    <!-- ============ ১. লগইন ============ -->
+    <section id="loginScreen" class="login-grid anim-enter" aria-labelledby="loginTitle" hidden>
+      <div class="login-hero">
+        <div class="hero-top">
+          <p class="eyebrow" data-i18n="heroEyebrow">Open-Source Cloud APK Studio</p>
+          <h1 id="loginTitle" class="hero-title" data-i18n="heroHeadline">Turn any Website, ZIP, or GitHub Repo into a Signed Android APK</h1>
+          <p class="hero-sub" data-i18n="heroSub">Zero servers, zero file-size limits, and zero manual setup. Everything compiles privately inside your own GitHub repository in 5–10 minutes.</p>
+        </div>
+
+        <div class="hero-list">
+          <div class="hero-item">
+            <span class="hero-num" aria-hidden="true">01</span>
+            <div>
+              <strong data-i18n="feat1Title">Auto Private Workspace</strong>
+              <p class="hint" data-i18n="feat1Desc">Connect your Classic Token once — GHbuilder automatically creates your private ghbuilder-studio repository.</p>
+            </div>
+          </div>
+          <div class="hero-item">
+            <span class="hero-num" aria-hidden="true">02</span>
+            <div>
+              <strong data-i18n="feat2Title">Unlimited Sources &amp; Auto-Detection</strong>
+              <p class="hint" data-i18n="feat2Desc">Builds Websites, HTML, huge chunked ZIPs, and any Native Android, Flutter, Capacitor, or Web GitHub repo.</p>
+            </div>
+          </div>
+          <div class="hero-item">
+            <span class="hero-num" aria-hidden="true">03</span>
+            <div>
+              <strong data-i18n="feat3Title">Persistent Release Signing</strong>
+              <p class="hint" data-i18n="feat3Desc">Saves a unique release keystore per package in .ghbuilder/keys/ so v2, v3 updates install smoothly.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card auth-card">
+        <p class="card-lead" data-i18n="loginLead">Turn any website, HTML, ZIP, or GitHub repo into a signed Android APK using your own GitHub account.</p>
+
+        <div class="token-guide">
+          <a class="btn btn-outline btn-block" href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=GHbuilder" target="_blank" rel="noopener noreferrer" data-i18n="createTokenBtn">Create GitHub Classic Token</a>
+          <div class="perm-explain">
+            <strong data-i18n="tokenPermsTitle">Required GitHub Permissions</strong>
+            <ul>
+              <li data-i18n="permRepoWhy">repo — Automatically creates your private build repository (ghbuilder-studio) and saves your APK releases.</li>
+              <li data-i18n="permWorkflowWhy">workflow — Installs and runs GitHub Actions to compile your Android APK securely.</li>
+            </ul>
+          </div>
+        </div>
+
+        <form id="loginForm" class="form" novalidate>
+          <div class="field">
+            <label for="tokenInput" data-i18n="tokenLabel">GitHub Classic Token</label>
+            <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" required data-i18n-placeholder="tokenPlaceholder" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
+            <small class="hint" data-i18n="tokenHint">Paste your Classic Token above. A private build repo will be created automatically on first connect.</small>
+          </div>
+
+          <details class="advanced-box">
+            <summary data-i18n="advancedRepoToggle">Advanced: Use custom build repo (optional)</summary>
+            <div class="field">
+              <label for="repoInput" data-i18n="repoLabel">Custom build repo</label>
+              <input id="repoInput" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="repoPlaceholder" placeholder="username/ghbuilder-studio" />
+            </div>
+          </details>
+
+          <label class="check">
+            <input id="rememberBox" type="checkbox" checked />
+            <span data-i18n="rememberLabel">Remember on this device (personal device only)</span>
+          </label>
+          <p class="form-error" id="loginError" role="alert"></p>
+          <button class="btn btn-primary btn-block" type="submit" data-i18n="connectBtn">Connect &amp; Continue</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============ ২. সেটআপ ============ -->
+    <section id="setupScreen" class="auth-wrap anim-enter" aria-labelledby="setupTitle" hidden>
+      <div class="card auth-card">
+        <h1 id="setupTitle" class="title" data-i18n="setupTitle">Setup</h1>
+        <p class="muted" id="setupText"></p>
+        <div class="row-actions">
+          <button id="setupBtn" class="btn btn-primary" type="button" data-i18n="setupBtn">Set up</button>
+          <button id="setupCancel" class="btn" type="button" data-i18n="cancel">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ৩. অ্যাপ ============ -->
+    <section id="appScreen" class="anim-fade" aria-label="Panel" hidden>
+      <div class="repo-bar">
+        <div class="repo-bar-main">
+          <span class="muted-inline" data-i18n="buildRepoLabel">Build repo:</span>
+          <strong class="mono-text repo-slug" id="repoName"></strong>
+        </div>
+        <div class="eta-inline" data-i18n="buildTimeBadge">~5–10 min per build</div>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Menu">
+        <button class="tab" role="tab" data-panel="build" aria-selected="true" type="button">
+          <svg class="tab-ico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="14" height="14" rx="4"/>
+            <path d="M10 6.8v6.4M6.8 10h6.4"/>
+          </svg>
+          <span class="tab-txt" data-i18n="tabBuild">New build</span>
+        </button>
+        <button class="tab" role="tab" data-panel="apps" aria-selected="false" type="button">
+          <svg class="tab-ico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="6" height="6" rx="1.5"/>
+            <rect x="11" y="3" width="6" height="6" rx="1.5"/>
+            <rect x="3" y="11" width="6" height="6" rx="1.5"/>
+            <rect x="11" y="11" width="6" height="6" rx="1.5"/>
+          </svg>
+          <span class="tab-txt" data-i18n="tabApps">My Apps</span>
+        </button>
+        <button class="tab" role="tab" data-panel="history" aria-selected="false" type="button">
+          <svg class="tab-ico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10" cy="10" r="7"/>
+            <path d="M10 6.2V10l2.6 1.7"/>
+          </svg>
+          <span class="tab-txt" data-i18n="tabHistory">History</span>
+        </button>
+        <button class="tab" role="tab" data-panel="settings" aria-selected="false" type="button">
+          <svg class="tab-ico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10" cy="10" r="2.7"/>
+            <path d="M10 2.8v1.6M10 15.6v1.6M4.9 4.9l1.1 1.1M14 14l1.1 1.1M2.8 10h1.6M15.6 10h1.6M4.9 15.1L6 14M14 6l1.1-1.1"/>
+          </svg>
+          <span class="tab-txt" data-i18n="tabSettings">Settings</span>
+        </button>
+      </nav>
+
+      <!-- নতুন বিল্ড -->
+      <section id="panel-build" class="panel" role="tabpanel">
+        <div class="build-layout">
+          <form id="buildForm" class="card build-form" novalidate>
+            <div id="updateBanner" class="update-banner" hidden>
+              <strong id="updateBannerText"></strong>
+              <button id="cancelUpdateBtn" class="btn btn-sm" type="button" data-i18n="cancelUpdateBtn">New app instead</button>
+            </div>
+
+            <fieldset class="field">
+              <legend data-i18n="sourceLegend">Choose a source</legend>
+              <div class="segmented" role="radiogroup">
+                <label><input type="radio" name="source" value="website" checked /><span data-i18n="srcWebsite">Website</span></label>
+                <label><input type="radio" name="source" value="html" /><span data-i18n="srcHtml">HTML code</span></label>
+                <label><input type="radio" name="source" value="zip" /><span data-i18n="srcZip">ZIP file</span></label>
+                <label><input type="radio" name="source" value="github" /><span data-i18n="srcGithub">GitHub repo</span></label>
+              </div>
+            </fieldset>
+
+            <div class="source-group" data-source="website">
+              <div class="field">
+                <label for="urlInput" data-i18n="urlLabel">Website URL (https or http)</label>
+                <input id="urlInput" name="url" type="url" inputmode="url" placeholder="https://example.com" maxlength="2048" />
+                <small class="hint" data-i18n="urlHint">Opens this site inside an Android WebView app with permissions you choose.</small>
+              </div>
+            </div>
+
+            <div class="source-group" data-source="html" hidden>
+              <div class="field">
+                <label for="htmlInput" data-i18n="htmlLabel">HTML code (used as index.html)</label>
+                <textarea id="htmlInput" name="html" rows="8" spellcheck="false" placeholder="<!doctype html>..."></textarea>
+              </div>
+            </div>
+
+            <div class="source-group" data-source="zip" hidden>
+              <div class="field">
+                <label for="archiveInput" data-i18n="zipLabel">ZIP file (any Web ZIP or Android/Flutter project ZIP)</label>
+                <input id="archiveInput" name="archive" type="file" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" />
+              </div>
+            </div>
+
+            <div class="source-group" data-source="github" hidden>
+              <div id="githubFetchIndicator" class="inline-loader" hidden>
+                <span class="mini-spinner" aria-hidden="true"></span>
+                <span data-i18n="loadingRepos">Syncing repository data…</span>
+              </div>
+              <div class="field">
+                <label for="repoUrlInput" data-i18n="repoUrlLabel">Any GitHub repo URL (optional — or pick below)</label>
+                <input id="repoUrlInput" name="repoUrl" type="url" inputmode="url" data-i18n-placeholder="repoUrlPlaceholder" placeholder="https://github.com/owner/repo" />
+              </div>
+              <div class="field">
+                <label for="repoSelect" data-i18n="repoSelectLabel">Your repositories</label>
+                <select id="repoSelect" name="repo" disabled><option value="" data-i18n="loading">Loading…</option></select>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="branchSelect" data-i18n="branchLabel">Branch</label>
+                  <select id="branchSelect" name="branch" disabled><option value="" data-i18n="pickRepoFirst">Choose a repo first</option></select>
+                </div>
+                <div class="field">
+                  <label for="folderSelect" data-i18n="folderLabel">Folder (root or subfolder)</label>
+                  <select id="folderSelect" name="folder" disabled><option value="" data-i18n="pickBranchFirst">Choose a branch first</option></select>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="appName" data-i18n="appNameLabel">App name</label>
+                <input id="appName" name="appName" type="text" required maxlength="40" placeholder="My App" />
+              </div>
+              <div class="field">
+                <label for="packageName" data-i18n="packageLabel">Package name</label>
+                <input id="packageName" name="packageName" type="text" required maxlength="120" placeholder="com.example.myapp" autocapitalize="off" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="versionName" data-i18n="versionLabel">Version name</label>
+                <input id="versionName" name="versionName" type="text" required value="1.0.0" maxlength="11" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <label for="versionCode" data-i18n="versionCodeLabel">Version code</label>
+                <input id="versionCode" name="versionCode" type="number" required value="1" min="1" max="2100000000" inputmode="numeric" />
+              </div>
+              <div class="field">
+                <label for="minSdk" data-i18n="minSdkLabel">Minimum Android</label>
+                <select id="minSdk" name="minSdk">
+                  <option value="21">Android 5.0 (API 21)</option>
+                  <option value="24" selected>Android 7.0 (API 24)</option>
+                  <option value="26">Android 8.0 (API 26)</option>
+                  <option value="28">Android 9 (API 28)</option>
+                  <option value="30">Android 11 (API 30)</option>
+                  <option value="33">Android 13 (API 33)</option>
+                  <option value="34">Android 14 (API 34)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="iconInput" data-i18n="iconLabel">App icon (optional, any image — auto-resized)</label>
+                <input id="iconInput" name="icon" type="file" accept="image/*" />
+              </div>
+            </div>
+
+            <!-- মৌলিক Android পারমিশন -->
+            <fieldset class="field" id="permissionsBox">
+              <legend data-i18n="permissionsLegend">App Permissions</legend>
+              <div class="perm-grid">
+                <label class="perm-chip"><input type="checkbox" name="permInternet" checked /><span data-i18n="permInternet">Internet (Required for web)</span></label>
+                <label class="perm-chip"><input type="checkbox" name="permCamera" /><span data-i18n="permCamera">Camera</span></label>
+                <label class="perm-chip"><input type="checkbox" name="permMic" /><span data-i18n="permMic">Microphone</span></label>
+                <label class="perm-chip"><input type="checkbox" name="permLocation" /><span data-i18n="permLocation">Location (GPS)</span></label>
+                <label class="perm-chip"><input type="checkbox" name="permStorage" /><span data-i18n="permStorage">Storage / Files</span></label>
+                <label class="perm-chip"><input type="checkbox" name="permNotifications" /><span data-i18n="permNotifications">Notifications (Android 13+)</span></label>
+              </div>
+            </fieldset>
+
+            <!-- WebView অপশন -->
+            <fieldset class="field" id="webviewOptionsBox">
+              <legend data-i18n="optionsLegend">WebView Options</legend>
+              <div class="options-row">
+                <label class="color-field">
+                  <span data-i18n="themeColorLabel">Status bar color</span>
+                  <input id="themeColor" name="themeColor" type="color" value="#2563eb" />
+                </label>
+                <label class="perm-chip"><input type="checkbox" id="pullRefreshBox" name="pullToRefresh" checked /><span data-i18n="pullRefreshLabel">Pull down to refresh</span></label>
+                <label class="perm-chip"><input type="checkbox" id="fullscreenBox" name="fullscreen" /><span data-i18n="fullscreenLabel">Fullscreen mode</span></label>
+              </div>
+            </fieldset>
+
+            <!-- রিলিজ সাইনিং -->
+            <fieldset class="field" id="signingBox">
+              <legend data-i18n="signingLegend">Release Signing (APK Key)</legend>
+              <p class="hint sign-locked-note" id="signLockedNote" hidden></p>
+              <div class="segmented segmented-2" id="signingModeGroup" role="radiogroup">
+                <label><input type="radio" name="signingMode" value="auto" checked /><span data-i18n="signAuto">Auto Release Key (Saved safely for v2+ updates)</span></label>
+                <label><input type="radio" name="signingMode" value="custom" /><span data-i18n="signCustom">Upload my own keystore (.jks / .keystore)</span></label>
+              </div>
+              <div id="customKeystoreBox" class="grid-2" hidden>
+                <div class="field">
+                  <label for="keystoreFile" data-i18n="keystoreFileLabel">Keystore file (.jks or .keystore)</label>
+                  <input id="keystoreFile" name="keystoreFile" type="file" accept=".jks,.keystore,.bks,.p12,application/octet-stream" />
+                </div>
+                <div class="field">
+                  <label for="keystorePass" data-i18n="keystorePassLabel">Keystore password</label>
+                  <input id="keystorePass" name="keystorePass" type="password" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="keyAlias" data-i18n="keyAliasLabel">Key alias</label>
+                  <input id="keyAlias" name="keyAlias" type="text" autocomplete="off" spellcheck="false" />
+                </div>
+                <div class="field">
+                  <label for="keyPass" data-i18n="keyPassLabel">Key password</label>
+                  <input id="keyPass" name="keyPass" type="password" autocomplete="off" />
+                </div>
+              </div>
+            </fieldset>
+
+            <p class="form-error" id="buildError" role="alert"></p>
+
+            <div class="submit-stack">
+              <button class="btn btn-primary btn-block" type="submit" id="buildSubmit" data-i18n="submit">Build Signed APK</button>
+              <p class="eta-note">
+                <svg class="clock-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="8" cy="8" r="6.2"/>
+                  <path d="M8 4.8V8l2.2 1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span data-i18n="buildTimeNotice">Cloud APK builds take about 5–10 minutes on GitHub Actions. Track live status anytime in History.</span>
+              </p>
+            </div>
+          </form>
+
+          <aside class="card build-aside" aria-label="Build guide">
+            <h2 data-i18n="asideTitle">Cloud Build Guide</h2>
+            <p class="aside-eta" data-i18n="asideTimeLabel">Estimated build time: 5–10 minutes</p>
+            <ul class="guide-list">
+              <li data-i18n="asideItem1">Auto-detects Gradle, AGP, Java, Flutter, Capacitor, and Web assets.</li>
+              <li data-i18n="asideItem2">Large ZIPs and media files split into chunks cleanly without timeouts.</li>
+              <li data-i18n="asideItem3">Each package keeps its own release signing key for seamless v2+ updates.</li>
+              <li data-i18n="asideItem4">Temporary source files are cleaned automatically after APK publishing.</li>
+            </ul>
+          </aside>
+        </div>
+      </section>
+
+      <!-- আমার অ্যাপস -->
+      <section id="panel-apps" class="panel" role="tabpanel" hidden>
+        <div class="panel-head">
+          <h2 data-i18n="appsTitle">My Apps</h2>
+          <button id="refreshApps" class="btn btn-sm" type="button" data-i18n="refresh">Refresh</button>
+        </div>
+        <div id="appsSkeleton" class="skeleton-grid" aria-hidden="true" hidden>
+          <div class="skeleton-card"><span class="sk-line sk-w60"></span><span class="sk-line sk-w40"></span><span class="sk-line sk-btn"></span></div>
+          <div class="skeleton-card"><span class="sk-line sk-w55"></span><span class="sk-line sk-w35"></span><span class="sk-line sk-btn"></span></div>
+        </div>
+        <ul class="build-list" id="appsList"></ul>
+        <p class="muted empty" id="appsEmpty" hidden data-i18n="emptyApps">No saved apps yet. Build your first APK to see it here.</p>
+      </section>
+
+      <!-- বিল্ড ইতিহাস -->
+      <section id="panel-history" class="panel" role="tabpanel" hidden>
+        <div class="panel-head">
+          <h2 data-i18n="historyTitle">Build history</h2>
+          <button id="refreshHistory" class="btn btn-sm" type="button" data-i18n="refresh">Refresh</button>
+        </div>
+        <div id="historySkeleton" class="skeleton-grid" aria-hidden="true" hidden>
+          <div class="skeleton-card"><span class="sk-line sk-w60"></span><span class="sk-line sk-w40"></span><span class="sk-line sk-btn"></span></div>
+          <div class="skeleton-card"><span class="sk-line sk-w55"></span><span class="sk-line sk-w35"></span><span class="sk-line sk-btn"></span></div>
+        </div>
+        <ul class="build-list" id="historyList"></ul>
+        <p class="muted empty" id="historyEmpty" hidden data-i18n="emptyHistory">No builds yet.</p>
+      </section>
+
+      <!-- সেটিংস -->
+      <section id="panel-settings" class="panel" role="tabpanel" hidden>
+        <div class="settings-grid">
+          <div class="card">
+            <h2 data-i18n="connection">Connection</h2>
+            <p class="muted"><span data-i18n="userLabel">GitHub</span>: <strong class="mono-text" id="settingsUser"></strong></p>
+            <p class="muted"><span data-i18n="repoLabelShort">Build repo</span>: <strong class="mono-text" id="settingsRepo"></strong></p>
+            <div class="row-actions">
+              <button id="forgetBtn" class="btn" type="button" data-i18n="forgetToken">Remove token from this device</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2 data-i18n="signingTitle">Release Signing Info</h2>
+            <p class="muted" data-i18n="signingLead">Your private build repo automatically generates and stores a persistent release keystore per package in .ghbuilder/keys/ so every app update (v2, v3…) installs cleanly over v1.</p>
+            <p class="hint" data-i18n="signingNote">Optional GitHub Actions secrets (KEYSTORE_B64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are also supported as a global fallback.</p>
+          </div>
+          <div class="card about-card">
+            <h2 data-i18n="aboutTitle">About GHbuilder</h2>
+            <p class="muted" data-i18n="footerTagline">Open-source GitHub Actions APK Studio — builds privately inside your own repo.</p>
+            <p class="hint"><span data-i18n="sourceRepoLabel">Official Repository</span>: <a href="https://github.com/gh-builder-android/GHbuilder" target="_blank" rel="noopener noreferrer">github.com/gh-builder-android/GHbuilder</a></p>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- ফাইল পুশ / আপলোড অ্যানিমেশন মডাল -->
+  <div id="pushOverlay" class="push-overlay" role="dialog" aria-modal="true" aria-labelledby="pushTitle" hidden>
+    <div class="push-card">
+      <div class="push-visual" aria-hidden="true">
+        <span class="push-halo"></span>
+        <svg class="push-cloud" viewBox="0 0 64 64" width="56" height="56" fill="none">
+          <path d="M20 46h25a11 11 0 0 0 1.4-21.9A15 15 0 0 0 17.6 21 12 12 0 0 0 20 46Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" opacity="0.35"/>
+          <g class="push-arrow">
+            <path d="M32 42V22" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <path d="M24 29l8-8 8 8" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </svg>
+      </div>
+      <h2 id="pushTitle" class="push-title" data-i18n="pushTitle">Pushing to GitHub Cloud</h2>
+      <p id="pushStageText" class="push-stage" data-i18n="pushPreparing">Packaging project &amp; resizing assets…</p>
+      <div class="push-meter">
+        <div class="push-track"><span id="pushBarFill" class="push-fill"></span></div>
+        <span id="pushPercent" class="push-pct tabular-num">0%</span>
+      </div>
+      <p class="hint" data-i18n="pushWaitNote">Keep this page open for a few seconds until upload finishes.</p>
+    </div>
+  </div>
+
+  <!-- কী-স্টোর ব্যাকআপ ও রপ্তানি মডাল -->
+  <div id="keystoreOverlay" class="push-overlay" role="dialog" aria-modal="true" aria-labelledby="ksModalTitle" hidden>
+    <div class="push-card ks-card">
+      <div class="ks-head">
+        <div class="ks-title-wrap">
+          <span class="ks-badge-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="7.5" cy="15.5" r="4.5"/>
+              <path d="m21 2-9.6 9.6"/>
+              <path d="m15.5 7.5 3 3L22 7l-3-3"/>
+            </svg>
+          </span>
+          <div class="ks-heading">
+            <h2 id="ksModalTitle" class="ks-title" data-i18n="ksModalTitle">Release Signing Key</h2>
+            <p id="ksAppMeta" class="hint mono-text"></p>
+          </div>
+        </div>
+        <button id="ksCloseBtn" class="btn btn-ghost btn-sm ks-close" type="button" aria-label="Close">×</button>
+      </div>
+
+      <div id="ksLoading" class="ks-loading" hidden>
+        <span class="mini-spinner" aria-hidden="true"></span>
+        <span data-i18n="ksLoading">Fetching keystore from your private repo…</span>
+      </div>
+
+      <p id="ksEmptyMsg" class="hint ks-empty" hidden></p>
+
+      <div id="ksDetails" class="ks-body" hidden>
+        <button id="ksDownloadBtn" class="btn btn-primary btn-block" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12"/>
+            <path d="m7 10 5 5 5-5"/>
+            <path d="M5 21h14"/>
+          </svg>
+          <span data-i18n="ksDownloadBtn">Download .jks Keystore</span>
+        </button>
+
+        <div class="ks-rows">
+          <div class="ks-row">
+            <div class="ks-row-info">
+              <span class="ks-label" data-i18n="ksStorePass">Keystore Password</span>
+              <code id="ksStorePassVal" class="ks-val" data-secret="1">••••••••</code>
+            </div>
+            <div class="ks-row-btns">
+              <button type="button" class="btn btn-sm ks-toggle" data-ks-toggle="ksStorePassVal" data-i18n="ksShow">Show</button>
+              <button type="button" class="btn btn-sm ks-copy" data-ks-copy="storePassword" data-i18n="ksCopy">Copy</button>
+            </div>
+          </div>
+
+          <div class="ks-row">
+            <div class="ks-row-info">
+              <span class="ks-label" data-i18n="ksKeyAlias">Key Alias</span>
+              <code id="ksKeyAliasVal" class="ks-val">—</code>
+            </div>
+            <div class="ks-row-btns">
+              <button type="button" class="btn btn-sm ks-copy" data-ks-copy="keyAlias" data-i18n="ksCopy">Copy</button>
+            </div>
+          </div>
+
+          <div class="ks-row">
+            <div class="ks-row-info">
+              <span class="ks-label" data-i18n="ksKeyPass">Key Password</span>
+              <code id="ksKeyPassVal" class="ks-val" data-secret="1">••••••••</code>
+            </div>
+            <div class="ks-row-btns">
+              <button type="button" class="btn btn-sm ks-toggle" data-ks-toggle="ksKeyPassVal" data-i18n="ksShow">Show</button>
+              <button type="button" class="btn btn-sm ks-copy" data-ks-copy="keyPassword" data-i18n="ksCopy">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="hint ks-warn" data-i18n="ksWarn">Keep this .jks file and passwords strictly private. If lost, you will not be able to update existing installs or Play Store releases.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="container">GHbuilder needs JavaScript to run.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,35 @@
+# GHbuilder
+
+> Free, zero-server web studio that converts any Website URL, HTML code, ZIP archive, or GitHub repository into a release-signed Android APK using your own private GitHub repository and GitHub Actions.
+
+- **Source Repository**: https://github.com/gh-builder-android/GHbuilder
+- **Live Web Panel**: https://gh-builder-android.github.io/GHbuilder/
+- **License**: MIT
+
+## What GHbuilder Does
+
+GHbuilder runs 100% in the browser as a static HTML/CSS/ES module web application without any backend database or third-party build server. Users paste a GitHub Classic Personal Access Token (`repo` + `workflow` scopes), and GHbuilder:
+
+1. Automatically creates a private GitHub repository (`ghbuilder-studio`) in the user's account on first connection.
+2. Installs the Android compilation workflow (`.github/workflows/build-apk.yml`).
+3. Accepts four build sources with zero artificial upload/asset size limits (large files and ZIPs are automatically split into chunks and reassembled in GitHub Actions):
+   - **Website URL** (`https://` or `http://`) -> Compiled into a native Android WebView APK with selectable permissions (Internet, Camera, Microphone, GPS Location, Storage, Android 13+ Notifications), custom status bar color, pull-to-refresh, fullscreen toggle, and offline retry UI.
+   - **HTML Code** -> Compiled into an offline WebView Android APK.
+   - **ZIP Archive** -> Supports Web projects (`index.html`), Vite/React/Capacitor projects, Flutter projects (`pubspec.yaml`), and native Android/Gradle projects.
+   - **GitHub Repository** (public or private, full repo or subfolder) -> Auto-detects Gradle/AGP version requirements (including AGP 9.x / Gradle 9.3.1, JDK 17/21, compileSdk 36), Flutter, Capacitor/Node, and Web apps.
+4. Generates and stores a persistent per-package release keystore in `.ghbuilder/keys/` inside the user's private repository (or accepts a custom `.jks`/`.keystore` file) so v2, v3, and future app updates install directly over v1 without uninstalling.
+5. Cleans temporary build inputs from the repository after publishing the signed APK to a GitHub Release.
+
+## Typical Build Time
+
+- Cloud compilation runs on GitHub Actions Linux runners and typically takes **5 to 10 minutes** per APK build.
+
+## Languages Supported
+
+- 20 languages with automatic LTR/RTL support: English (default), Bengali, Spanish, Chinese (Simplified), Hindi, Arabic, Portuguese, French, Russian, German, Japanese, Korean, Indonesian, Turkish, Vietnamese, Italian, Urdu, Thai, Malay, and Polish.
+
+## Security Model
+
+- GitHub Classic Tokens stay in browser storage (`localStorage` or `sessionStorage`) and communicate solely with `https://api.github.com`.
+- Strict Content Security Policy (`default-src 'self'`) prevents third-party scripts or external trackers.
+- Zip extraction guards against path traversal and symlinks.
