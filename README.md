@@ -1,70 +1,124 @@
-# GHbuilder — Free Cloud Android APK Builder on GitHub
+# GHbuilder: Free Website to APK & HTML to APK Converter
 
-**Convert any Website URL, HTML code, ZIP archive, or GitHub repository into a release-signed Android APK using your own private GitHub account — zero servers, zero upload limits, 100% open source.**
+Turn any **website, HTML code, ZIP archive, or GitHub repository** into a **release-signed Android APK** for free, using your own private GitHub account. No coding skills required, no servers, no upload limits, and 100% open source.
 
-- **GitHub Repository:** https://github.com/gh-builder-android/GHbuilder
-- **Official Android APK (Built with GHbuilder):** https://github.com/gh-builder-android/GHbuilder/releases
-- **Architecture:** Static GitHub Pages web panel + GitHub Actions cloud compiler + Private GitHub Releases
-- **Average Build Time:** ~5–10 minutes on GitHub Actions
-- **Languages:** 20 world languages (English default, Bengali, Spanish, Chinese, Hindi, Arabic, and 14 more with RTL support)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Support on SupportKori](https://img.shields.io/badge/Support%20Developer-SupportKori-orange?style=for-the-badge)](https://www.supportkori.com/muhammedomor)
+
+- **Source Code:** https://github.com/gh-builder-android/GHbuilder
+- **Official APK (built with GHbuilder):** https://github.com/gh-builder-android/GHbuilder/releases
+- **Build Time:** about 5 to 10 minutes per APK on GitHub Actions
+- **Languages:** 20 languages, including English (default), Bengali (বাংলা), Spanish, Chinese, Hindi, and Arabic, with RTL support
+
+---
+
+## What Can GHbuilder Do?
+
+GHbuilder is an **APK builder that runs on GitHub's free infrastructure**. Choose a source, configure your app, and GitHub Actions compiles and signs it for you.
+
+- **Website to APK:** Convert any `https://` or `http://` site into a fast Android WebView app, with custom status bar color, pull-to-refresh, fullscreen mode, and an offline retry page.
+- **HTML to APK:** Turn self-contained HTML, CSS, and JavaScript into an offline Android app.
+- **ZIP to APK (No Size Limits):** Large files are split into chunks in your browser and reassembled inside GitHub Actions, so there is no practical size cap.
+- **GitHub Repo to APK:** Build native Android (Gradle, Kotlin, AGP up to 9.x, Gradle 9.3.1, compileSdk 36), Flutter, Capacitor, React, Vite, or static web repositories, from the root or a subfolder.
+
+### Common Use Cases
+
+- Turn a blog, portfolio, WordPress site, or web tool into an Android app.
+- Package an HTML game, calculator, or utility as an installable APK.
+- Build a Flutter, Capacitor, or React project into an APK without installing Android Studio.
+- Use a free alternative to paid website-to-app converters.
 
 ---
 
 ## Key Features
 
-- **Zero-Setup Private Workspace:** Connect once with a GitHub Classic Token (`repo` + `workflow` scopes). GHbuilder automatically creates your private `ghbuilder-studio` repository and installs `.github/workflows/build-apk.yml`.
-- **4 Universal Build Sources:**
-  - **Website URL to APK:** Compiles any `https://` or `http://` site into a fast Android WebView app with custom status bar color, pull-to-refresh, fullscreen mode, and offline retry page.
-  - **HTML to APK:** Turn self-contained HTML/CSS/JS code into an offline Android APK.
-  - **Chunked ZIP to APK (No Size Limits):** Large media/ZIP files are automatically split into chunks in the browser and reassembled cleanly inside GitHub Actions.
-  - **Any GitHub Repo to APK:** Compiles native Android (Gradle/Kotlin/AGP up to 9.x / Gradle 9.3.1 / compileSdk 36), Flutter, Capacitor/React/Vite, or static Web repositories (root or subfolder).
+- **Zero-Setup Private Workspace:** Connect once with a GitHub Classic Token (`repo` and `workflow` scopes). GHbuilder creates your private `ghbuilder-studio` repository and installs `.github/workflows/build-apk.yml` automatically.
 - **Selectable Android Permissions:** Internet, Camera, Microphone, GPS Location, Storage/Files, and Android 13+ Notifications.
-- **Persistent Release Signing & Keystore Export:** Automatically creates and saves a dedicated release keystore per package in `.ghbuilder/keys/` inside your private repo (or upload your own `.jks`/`.keystore`). Re-build from **My Apps** with one click to bump `versionCode`, or export your `.jks` keystore and credentials anytime via the Keystore button.
-- **Clean Workspace After Build:** Temporary source files are removed automatically after publishing the signed APK to GitHub Releases.
+- **Persistent Release Signing and Keystore Export:** A release keystore is created and saved per package in `.ghbuilder/keys/` inside your private repo, or you can upload your own `.jks` or `.keystore` file. Rebuild from **My Apps** with one click to bump `versionCode`, or export your keystore and credentials anytime with the Keystore button.
+- **Clean Workspace After Build:** Temporary source files are removed automatically after the signed APK is published to GitHub Releases.
+- **Multilingual Interface:** The panel is available in 20 languages, including Bengali.
 
 ---
 
-## Quick Start (User Guide)
+## Quick Start
 
-1. Open the GHbuilder web panel (or deploy this repository via **GitHub Pages**).
-2. Click **Create GitHub Classic Token** (`repo` + `workflow` scopes pre-selected) and paste your token.
-3. GHbuilder automatically creates your private `ghbuilder-studio` repository and sets up the Android build workflow.
-4. Choose **Website**, **HTML code**, **ZIP file**, or **GitHub repo**, configure app details and permissions, and click **Build Signed APK**.
-5. Wait **5–10 minutes** while GitHub Actions compiles and signs your APK, then download it directly from **History** or **My Apps**.
+1. Open the GHbuilder web panel, or deploy this repository via **GitHub Pages**.
+2. Click **Create GitHub Classic Token** (the `repo` and `workflow` scopes are pre-selected) and paste your token.
+3. GHbuilder creates your private `ghbuilder-studio` repository and sets up the Android build workflow.
+4. Choose **Website**, **HTML code**, **ZIP file**, or **GitHub repo**, configure your app details and permissions, then click **Build Signed APK**.
+5. Wait 5 to 10 minutes while GitHub Actions compiles and signs your APK. Download it from **History** or **My Apps**.
 
-For manual fork & setup instructions, see [docs/SETUP.md](docs/SETUP.md).
+For manual fork and setup instructions, see [docs/SETUP.md](docs/SETUP.md).
 
 ---
 
-## Frequently Asked Questions (FAQ)
+## Frequently Asked Questions
+
+### Is GHbuilder free?
+Yes. GHbuilder runs on GitHub's free tier, and builds happen in your own private GitHub account. There is no subscription and no paid server.
+
+### Do I need coding skills to convert a website to an APK?
+No. For a website, you only need its URL. For HTML code, paste the code into the panel. For a GitHub repo, provide the repository link.
 
 ### How long does an APK build take?
-Each cloud APK build runs on GitHub Actions and typically finishes in **5 to 10 minutes**, depending on project type (WebView, Flutter, or Native Gradle).
+Each build runs on GitHub Actions and usually finishes in **5 to 10 minutes**, depending on the project type (WebView, Flutter, or native Gradle).
 
-### What minimum and target Android SDKs are used?
-You can choose **Minimum Android** from API 21 (Android 5.0) up to API 34 (Android 14) in the panel, while generated projects target modern Android (`compileSdk 35/36` / `targetSdk 35`) and imported Android/Flutter repos automatically use their required SDK and Gradle toolchain.
+### Which Android versions are supported?
+In the panel, you can set **Minimum Android** from API 21 (Android 5.0) up to API 34 (Android 14). Generated projects target modern Android (`compileSdk 35/36`, `targetSdk 35`), and imported Android and Flutter repositories automatically use the SDK and Gradle toolchain they require.
 
-### Can I publish updates (v2, v3) over my existing app?
-Yes. Every package built with Auto Release Key saves its keystore safely inside `.ghbuilder/keys/` in your private `ghbuilder-studio` repository, so future builds install cleanly over previous versions.
+### Can I publish updates (v2, v3) over an existing app?
+Yes. Every package built with Auto Release Key saves its keystore in `.ghbuilder/keys/` in your private `ghbuilder-studio` repository, so future builds install cleanly over previous versions.
+
+### Is my GitHub token safe?
+Your token stays in your browser and is sent only to `https://api.github.com`. See [Security and Privacy](#security-and-privacy) for details.
+
+### How is GHbuilder different from paid app builders?
+GHbuilder does not use a hosted build service. APKs are compiled in your own GitHub account, signing keys are stored in your own repository, and the full source code is available under the MIT license.
 
 ---
 
-## Security & Privacy
+## Developer and Support
 
-- Your GitHub token never leaves your browser except to call `https://api.github.com` directly.
-- Strict Content Security Policy (`default-src 'self'`) blocks external scripts and third-party tracking.
+GHbuilder is developed and maintained by **Muhammed Omor**.
+
+- **Contact:** [muhammedomor.dev@gmail.com](mailto:muhammedomor.dev@gmail.com)
+- **Bug reports and feature requests:** please use the [GitHub Issues](https://github.com/gh-builder-android/GHbuilder/issues) page so they can be tracked and discussed publicly.
+- **Support the project:** If GHbuilder saves you time, you can support its ongoing development.
+
+[![Support on SupportKori](https://img.shields.io/badge/Support%20Developer-SupportKori-orange?style=for-the-badge)](https://www.supportkori.com/muhammedomor)
+
+---
+
+## Security and Privacy
+
+- Your GitHub token never leaves your browser, except to call `https://api.github.com` directly.
+- A strict Content Security Policy (`default-src 'self'`) blocks external scripts and third-party tracking.
 - Archive unpacking rejects path traversal and unsafe symlinks before compiling.
 
-## Development & Tests
+---
+
+## Development and Tests
 
 ```bash
-npm run check   # Verify JS module syntax
+npm run check   # Verify JavaScript module syntax
 npm test        # Run unit tests (Node.js 22+)
 npm start       # Serve locally on http://0.0.0.0:3000
 ```
 
 No bundler or build step is required to deploy to GitHub Pages.
 
+---
+
+## Keywords
+
+Website to APK, HTML to APK, convert website to Android app, APK builder, free APK maker, no-code Android app builder, GitHub Actions APK, WebView app builder, Flutter APK builder, Capacitor APK, React to APK, Vite to APK, offline Android app, release-signed APK, keystore export.
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. For major changes, please open an issue first to discuss the proposed change.
+
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
