@@ -1,4 +1,3 @@
-
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -38,4 +37,9 @@ test('workflow supports Google Play AAB output and package-name override', () =>
   assert.match(wf, /bundleRelease/);
   assert.match(wf, /OUTPUT_FORMAT/);
   assert.match(wf, /FORCE_PKG/);
+  assert.match(wf, /USE_REPO_CONFIG/);
+  assert.match(wf, /SHA256/);
+  assert.match(wf, /\.ghbuilder-firebase/);
+  assert.match(wf, /mapping\.txt/);
 });
+

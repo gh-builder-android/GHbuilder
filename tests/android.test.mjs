@@ -70,3 +70,70 @@ test('permissions, versionCode, themeColor, and fullscreen are applied', () => {
   assert.match(activity, /FULLSCREEN = true/);
   assert.match(activity, /PULL_TO_REFRESH = false/);
 });
+
+test('webview pro features, deep linking, bottom nav, and optional SDKs stay conditional', () => {
+  const plain = generateProject(base, new Map());
+  assert.doesNotMatch(dec.decode(plain.get('app/build.gradle')), /play-services-ads/);
+  assert.doesNotMatch(dec.decode(plain.get('app/build.gradle')), /google-services/);
+
+  const pro = generateProject({
+    ...base,
+    orientation: 'portrait',
+    splashEnabled: true,
+    splashBgColor: '#0a0f1d',
+    pinchZoom: false,
+    exitConfirm: true,
+    externalLinks: 'external_browser',
+    deepLinkScheme: 'myapp',
+    deepLinkHost: 'app.example.com',
+    appLock: 'biometric',
+    bottomNav: [
+      { label: 'Home', url: 'https://example.com', icon: 'home' },
+      { label: 'Shop', url: '/shop', icon: 'cart' },
+    ],
+    admobAppId: 'ca-app-pub-1234567890123456~1234567890',
+    admobBannerId: 'ca-app-pub-1234567890123456/1234567890',
+    firebaseGoogleServicesJson: new Uint8Array(enc.encode('{"project_info":{"project_id":"demo"}}')),
+  }, new Map());
+
+  const proGradle = dec.decode(pro.get('app/build.gradle'));
+  const proManifest = dec.decode(pro.get('app/src/main/AndroidManifest.xml'));
+  const proActivity = dec.decode(pro.get('app/src/main/java/com/example/app/MainActivity.java'));
+
+  assert.match(proGradle, /play-services-ads/);
+  assert.match(proGradle, /firebase-messaging/);
+  assert.ok(pro.has('app/google-services.json'));
+  assert.ok(pro.has('app/src/main/java/com/example/app/GHFirebaseService.java'));
+  assert.match(proManifest, /android:screenOrientation="portrait"/);
+  assert.match(proManifest, /android:scheme="myapp"/);
+  assert.match(proManifest, /android:host="app\.example\.com"/);
+  assert.match(proManifest, /com\.google\.android\.gms\.ads\.APPLICATION_ID/);
+  assert.match(proActivity, /GHBridge/);
+  assert.match(proActivity, /APP_LOCK_BIO = true/);
+  assert.match(proActivity, /OPEN_EXTERNAL = true/);
+  assert.match(proActivity, /DownloadManager/);
+});
+
+test('r8Shrink enables R8 minify/shrinkResources with proguard rules and cleanUserAgent strips ; wv', () => {
+  const plain = generateProject(base, new Map());
+  assert.equal(plain.has('app/proguard-rules.pro'), false);
+  assert.match(dec.decode(plain.get('app/build.gradle')), /minifyEnabled false/);
+
+  const optimized = generateProject({
+    ...base,
+    r8Shrink: true,
+    cleanUserAgent: true,
+  }, new Map());
+
+  const gradle = dec.decode(optimized.get('app/build.gradle'));
+  assert.match(gradle, /minifyEnabled true/);
+  assert.match(gradle, /shrinkResources true/);
+  assert.ok(optimized.has('app/proguard-rules.pro'));
+  const proguard = dec.decode(optimized.get('app/proguard-rules.pro'));
+  assert.match(proguard, /com\.example\.app\.MainActivity\$GHBridge/);
+  assert.match(proguard, /@android\.webkit\.JavascriptInterface/);
+
+  const activity = dec.decode(optimized.get('app/src/main/java/com/example/app/MainActivity.java'));
+  assert.match(activity, /replace\("; wv\)", "\)"\)\.replace\("; wv", ""\)/);
+});
+

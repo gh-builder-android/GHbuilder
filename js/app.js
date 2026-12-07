@@ -1,8 +1,19 @@
-/* GHbuilder প্যানেল। কোনো inline script নেই; ব্যবহারকারীর তথ্য সবসময় textContent-এ বসে। */
-import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=6';
-import { generateProject } from './android.js?v=6';
-import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=6';
+/* GHbuilder Project-First Studio Panel — Zero inline scripts, strict DOM escaping via textContent. */
+import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=10';
+import { generateProject } from './android.js?v=10';
+import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=10';
 import {
+  HTML_STARTER_TEMPLATES,
+  drawAdaptiveIconCanvas,
+  drawFeatureGraphicCanvas,
+  generateAppAdsTxt,
+  generateAssetLinksJson,
+  generatePrivacyPolicy,
+  renderQrSvgElement,
+} from './studio-kit.js?v=10';
+import {
+  ADMOB_APP_RE,
+  ADMOB_UNIT_RE,
   ALLOWED_MIN_SDK,
   DEFAULT_PERMISSIONS,
   LIMITS,
@@ -12,19 +23,25 @@ import {
   isValidPackageName,
   isValidWebsiteUrl,
   isZip,
+  makeProjectSlug,
   makeRunLabel,
+  normalizeBottomTabs,
+  normalizeDeepLinkHost,
+  normalizeDeepLinkScheme,
   normalizeHexColor,
+  normalizeOrientation,
   normalizeRepoPath,
   normalizeVersionCode,
   normalizeWebsiteUrl,
   parseGithubRepoRef,
-} from './validate.js?v=6';
+} from './validate.js?v=10';
 
 const WORKFLOW_PATH = '.github/workflows/build-apk.yml';
 const DEFAULT_BUILD_REPO = 'ghbuilder-studio';
 const SESSION_KEY = 'ghb.session';
 const META_KEY = 'ghb.meta';
 const APPS_KEY = 'ghb.apps';
+const THEME_KEY = 'ghb.theme';
 const ENC = new TextEncoder();
 const DEC = new TextDecoder();
 const SAFE_LINK = /^https:\/\/(github\.com|objects\.githubusercontent\.com|api\.github\.com)\//;
@@ -39,16 +56,131 @@ const app = {
   branch: null,
   user: null,
   repoList: null,
+  branchesCache: new Map(),
   tree: null,
   template: null,
   polls: new Map(),
   setupKey: null,
   apps: [],
-  updatingApp: null,
+  releases: [],
+  runs: [],
+  activeProject: null,
+  projectFilter: 'all',
   repackagingFrom: null,
   ghFetching: 0,
   activeKeystore: null,
+  loadedIconImg: null,
+  loadedIconDataUrl: '',
+  deferredInstallPrompt: null,
+  lastPanelIdx: 0,
+  lastWsTabIdx: 0,
+  previewMode: 'splash',
+  repoSha256Map: new Map(),
 };
+
+/* ============ থিম ও অফলাইন / PWA ============ */
+function applyTheme(theme) {
+  const resolved = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', resolved);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#0a0f1d' : '#1d4ed8');
+  try { localStorage.setItem(THEME_KEY, resolved); } catch { /* ignore */ }
+}
+
+function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+  applyTheme(saved === 'dark' ? 'dark' : 'light');
+}
+
+function currentEffectiveTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+}
+
+function toggleThemeAnimated(event) {
+  const next = currentEffectiveTheme() === 'dark' ? 'light' : 'dark';
+  const btn = $('#themeToggle');
+  if (btn) {
+    btn.classList.remove('is-switching');
+    void btn.offsetWidth;
+    btn.classList.add('is-switching');
+  }
+
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (!document.startViewTransition || reducedMotion) {
+    if (!reducedMotion) {
+      document.documentElement.classList.add('theme-animating');
+      clearTimeout(toggleThemeAnimated.fallbackTimer);
+      toggleThemeAnimated.fallbackTimer = setTimeout(() => {
+        document.documentElement.classList.remove('theme-animating');
+      }, 380);
+    }
+    applyTheme(next);
+    return;
+  }
+
+  const rect = btn?.getBoundingClientRect();
+  const x = event?.clientX > 0 ? event.clientX : rect ? rect.left + rect.width / 2 : window.innerWidth - 48;
+  const y = event?.clientY > 0 ? event.clientY : rect ? rect.top + rect.height / 2 : 28;
+  const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+  const transition = document.startViewTransition(() => {
+    applyTheme(next);
+  });
+  transition.ready
+    .then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`],
+        },
+        {
+          duration: 540,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        },
+      );
+    })
+    .catch(() => {});
+}
+
+function updateOfflineUI() {
+  const banner = $('#offlineBanner');
+  if (banner) banner.hidden = navigator.onLine !== false;
+}
+
+function updatePwaInstallUI() {
+  const standalone =
+    window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator?.standalone === true;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const btn = $('#pwaInstallBtn');
+  const iosHint = $('#pwaIosHint');
+  const badge = $('#pwaInstalledBadge');
+  if (!btn || !iosHint || !badge) return;
+
+  badge.hidden = !standalone;
+  btn.hidden = standalone || !app.deferredInstallPrompt;
+  iosHint.hidden = standalone || Boolean(app.deferredInstallPrompt) || !isIos;
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  app.deferredInstallPrompt = e;
+  updatePwaInstallUI();
+});
+
+window.addEventListener('appinstalled', () => {
+  app.deferredInstallPrompt = null;
+  updatePwaInstallUI();
+});
+
+window.addEventListener('online', updateOfflineUI);
+window.addEventListener('offline', updateOfflineUI);
 
 /* ============ স্টোরেজ ============ */
 function readSession() {
@@ -64,7 +196,7 @@ function saveSession(data, remember) {
   clearSession();
   try {
     (remember ? localStorage : sessionStorage).setItem(SESSION_KEY, JSON.stringify(data));
-  } catch { /* ignore storage restrictions */ }
+  } catch { /* ignore */ }
 }
 
 function clearSession() {
@@ -84,7 +216,7 @@ function rememberBuild(id, info) {
     meta[id] = info;
     const keys = Object.keys(meta).sort((a, b) => (meta[b].createdAt > meta[a].createdAt ? 1 : -1));
     const trimmed = {};
-    for (const k of keys.slice(0, 100)) trimmed[k] = meta[k];
+    for (const k of keys.slice(0, 120)) trimmed[k] = meta[k];
     localStorage.setItem(META_KEY, JSON.stringify(trimmed));
   } catch { /* ignore */ }
 }
@@ -93,10 +225,24 @@ function readLocalApps() {
   try { return JSON.parse(localStorage.getItem(APPS_KEY) || '{}'); } catch { return {}; }
 }
 
+function projectKey(profile) {
+  return profile.id || makeProjectSlug(profile.packageName || profile.appName || 'project');
+}
+
 function saveLocalApp(profile) {
   try {
     const map = readLocalApps();
-    map[profile.packageName] = profile;
+    const key = projectKey(profile);
+    profile.id = key;
+    map[key] = profile;
+    localStorage.setItem(APPS_KEY, JSON.stringify(map));
+  } catch { /* ignore */ }
+}
+
+function removeLocalApp(key) {
+  try {
+    const map = readLocalApps();
+    delete map[key];
     localStorage.setItem(APPS_KEY, JSON.stringify(map));
   } catch { /* ignore */ }
 }
@@ -159,19 +305,117 @@ async function withGithubSpinner(fn) {
 }
 
 function showScreen(name) {
-  $('#bootOverlay').hidden = name !== 'boot';
-  $('#loginScreen').hidden = name !== 'login';
-  $('#setupScreen').hidden = name !== 'setup';
-  $('#appScreen').hidden = name !== 'app';
+  const screenMap = {
+    boot: $('#bootOverlay'),
+    login: $('#loginScreen'),
+    setup: $('#setupScreen'),
+    app: $('#appScreen'),
+  };
+  for (const [key, el] of Object.entries(screenMap)) {
+    if (!el) continue;
+    const wasHidden = el.hidden;
+    const active = key === name;
+    el.hidden = !active;
+    if (active && wasHidden && key !== 'boot') {
+      triggerMotion(el, 'anim-enter');
+    }
+  }
   $('#userBox').hidden = name === 'login' || name === 'boot';
 }
 
+const VIEW_ANIM_CLASSES = ['anim-enter', 'anim-slide-forward', 'anim-slide-back', 'anim-tab-right', 'anim-tab-left', 'anim-pane'];
+function triggerMotion(el, cls) {
+  if (!el || !cls) return;
+  el.classList.remove(...VIEW_ANIM_CLASSES);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
 function showPanel(name) {
+  const order = { projects: 0, history: 1, settings: 2 };
+  const nextIdx = order[name] ?? 0;
+  const dirCls = nextIdx > app.lastPanelIdx ? 'anim-tab-right' : nextIdx < app.lastPanelIdx ? 'anim-tab-left' : 'anim-pane';
+  app.lastPanelIdx = nextIdx;
+
   $$('.tab[data-panel]').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.panel === name)));
-  $$('.panel').forEach((p) => { p.hidden = p.id !== `panel-${name}`; });
-  if (name === 'apps') refreshApps().catch((e) => notify(errorText(e), true));
+  const tabBar = $('.tabs');
+  if (tabBar) tabBar.style.setProperty('--tab-idx', String(nextIdx));
+
+  $$('.panel').forEach((p) => {
+    const active = p.id === `panel-${name}`;
+    p.hidden = !active;
+    if (active) triggerMotion(p, dirCls);
+  });
+  if (name === 'projects') {
+    if (!app.activeProject) showProjectsHome(false);
+    refreshApps().catch((e) => notify(errorText(e), true));
+  }
   if (name === 'history') refreshHistory().catch((e) => notify(errorText(e), true));
   if (name === 'settings') renderSettings();
+}
+
+function showProjectsHome(animate = true) {
+  app.activeProject = null;
+  app.repackagingFrom = null;
+  const home = $('#projectsHomeView');
+  const ws = $('#projectWorkspaceView');
+  home.hidden = false;
+  ws.hidden = true;
+  if (animate) triggerMotion(home, 'anim-slide-back');
+  renderFilteredProjects();
+}
+
+const WS_TAB_ORDER = { source: 0, design: 1, build: 2, kit: 3 };
+
+function showWorkspaceSubtab(tabName) {
+  const resolved = tabName === 'setup' ? 'source' : (tabName in WS_TAB_ORDER ? tabName : 'source');
+  const nextIdx = WS_TAB_ORDER[resolved];
+  const dirCls = nextIdx > app.lastWsTabIdx ? 'anim-tab-right' : nextIdx < app.lastWsTabIdx ? 'anim-tab-left' : 'anim-pane';
+  app.lastWsTabIdx = nextIdx;
+
+  $$('.ws-subtab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ws === resolved)));
+  const setupPane = $('#wsPaneSetup');
+  const kitPane = $('#wsPaneKit');
+
+  if (resolved === 'kit') {
+    setupPane.hidden = true;
+    kitPane.hidden = false;
+    triggerMotion(kitPane, dirCls);
+    ensureProjectSha256Loaded(app.activeProject).catch(() => undefined);
+    refreshStoreKitTools();
+    renderWorkspaceBuilds();
+    return;
+  }
+
+  kitPane.hidden = true;
+  setupPane.hidden = false;
+  $$('.ws-step-pane').forEach((pane) => {
+    const active = pane.dataset.wspane === resolved;
+    pane.hidden = !active;
+    if (active) triggerMotion(pane, dirCls);
+  });
+}
+
+function openMobilePreview() {
+  const backdrop = $('#previewBackdrop');
+  if (!backdrop) return;
+  if (window.innerWidth >= 960) {
+    if ($('#wsPaneSetup')?.hidden) showWorkspaceSubtab('source');
+    const aside = $('#previewAside');
+    if (aside) {
+      aside.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      aside.classList.remove('preview-highlight');
+      void aside.offsetWidth;
+      aside.classList.add('preview-highlight');
+    }
+    return;
+  }
+  updatePhonePreview();
+  backdrop.classList.add('is-open');
+}
+
+function closeMobilePreview() {
+  $('#previewBackdrop')?.classList.remove('is-open');
 }
 
 function errorText(err) {
@@ -299,14 +543,19 @@ function enterApp() {
   $('#whoami').textContent = `@${app.user.login}`;
   $('#repoName').textContent = app.repo;
   showScreen('app');
-  showPanel('build');
+  showPanel('projects');
   loadRepoList().catch(() => undefined);
   refreshApps().catch(() => undefined);
+  refreshHistory().catch(() => undefined);
 }
 
-/* ============ নতুন বিল্ড ফর্ম ============ */
+/* ============ প্রজেক্ট ফর্ম ও প্রিভিউ ============ */
 function currentSource() {
   return $('#buildForm').querySelector('input[name="source"]:checked')?.value ?? 'website';
+}
+
+function currentRepoConfigMode() {
+  return $('#buildForm').querySelector('input[name="repoConfigMode"]:checked')?.value ?? 'custom';
 }
 
 function currentSigningMode() {
@@ -321,7 +570,26 @@ function currentOutputFormat() {
 function syncSource() {
   const src = currentSource();
   $$('.source-group').forEach((g) => { g.hidden = g.dataset.source !== src; });
+  $('#repoConfigBox').hidden = !(src === 'zip' || src === 'github');
+  if (src === 'website' || src === 'html') {
+    const customRadio = $('#buildForm').querySelector('input[name="repoConfigMode"][value="custom"]');
+    if (customRadio) customRadio.checked = true;
+  }
   if (src === 'github') loadRepoList().catch((e) => notify(errorText(e), true));
+  syncRepoConfigMode();
+  updatePhonePreview();
+}
+
+function syncRepoConfigMode() {
+  const src = currentSource();
+  const inRepo = (src === 'zip' || src === 'github') && currentRepoConfigMode() === 'in_repo';
+  $('#cfgInRepoHint').hidden = !inRepo;
+  $('#customIdentityGroup').hidden = inRepo;
+  $('#webviewProGroup').hidden = inRepo;
+  $('#appName').required = !inRepo;
+  $('#packageName').required = !inRepo;
+  $('#versionName').required = !inRepo;
+  $('#versionCode').required = !inRepo;
 }
 
 function syncSigning() {
@@ -357,28 +625,41 @@ function activeGithubRepo() {
   return pasted || $('#repoSelect').value || '';
 }
 
-async function onRepoChange(full) {
+async function onRepoChange(full, targetBranch = '', targetFolder = '') {
   fillSelect($('#branchSelect'), [], 'loading');
   fillSelect($('#folderSelect'), [], 'pickBranchFirst');
+  $('#autoDetectedRepoNote').hidden = true;
   if (!full) return;
   const branches = await withGithubSpinner(() => app.gh.listBranches(full));
+  app.branchesCache.set(full, branches);
   fillSelect($('#branchSelect'), branches.map((b) => ({ value: b.name, label: b.name })), 'pickBranch');
   if (branches.length > 0) {
-    const def = branches.find((b) => b.name === 'main' || b.name === 'master') || branches[0];
+    const def =
+      (targetBranch && branches.find((b) => b.name === targetBranch)) ||
+      branches.find((b) => b.name === 'main' || b.name === 'master') ||
+      branches[0];
     $('#branchSelect').value = def.name;
-    await onBranchChange(full, def.name);
+    await onBranchChange(full, def.name, targetFolder);
   }
 }
 
-async function onBranchChange(full, branch) {
+async function onBranchChange(full, branch, targetFolder = '') {
   fillSelect($('#folderSelect'), [], 'loading');
+  $('#autoDetectedRepoNote').hidden = true;
   if (!full || !branch) return;
   const tree = await withGithubSpinner(() => app.gh.getTree(full, branch));
   app.tree = { key: `${full}@${branch}`, data: tree };
   const dirs = tree.tree.filter((x) => x.type === 'tree').map((x) => x.path).slice(0, 500);
   const items = ['', ...dirs].map((d) => ({ value: d, label: d || t('rootFolder') }));
   fillSelect($('#folderSelect'), items, 'pickFolder');
-  $('#folderSelect').value = '';
+  $('#folderSelect').value = targetFolder || '';
+
+  const hasNativeCfg = tree.tree.some((x) => {
+    if (x.type !== 'blob') return false;
+    const base = x.path.split('/').pop();
+    return base === 'build.gradle' || base === 'build.gradle.kts' || base === 'pubspec.yaml';
+  });
+  $('#autoDetectedRepoNote').hidden = !hasNativeCfg;
 }
 
 async function fetchRepoFolder(full, branch, folder, onRepoProgress) {
@@ -416,54 +697,195 @@ async function fetchRepoFolder(full, branch, folder, onRepoProgress) {
   return files;
 }
 
-async function processIconFile(file) {
+/* ============ অ্যাডাপ্টিভ আইকন, বটম ন্যাভ ও প্রিভিউ ============ */
+async function loadIconBitmapFromFile(file) {
   if (!(file instanceof File) || file.size === 0) return null;
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error(t('errIcon'));
-
-  let drawn = false;
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const bmp = await createImageBitmap(file);
-      const side = Math.min(bmp.width, bmp.height);
-      const sx = Math.max(0, (bmp.width - side) / 2);
-      const sy = Math.max(0, (bmp.height - side) / 2);
-      ctx.drawImage(bmp, sx, sy, side, side, 0, 0, size, size);
-      bmp.close();
-      drawn = true;
-    } catch { /* fallback to Image element */ }
-  }
-
-  if (!drawn) {
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await new Promise((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error(t('errIcon')));
-        el.src = url;
-      });
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      if (!w || !h) throw new Error(t('errIcon'));
-      const side = Math.min(w, h);
-      const sx = Math.max(0, (w - side) / 2);
-      const sy = Math.max(0, (h - side) / 2);
-      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-    } finally {
-      URL.revokeObjectURL(url);
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(t('errIcon')));
+      el.src = url;
+    });
+    const thumb = document.createElement('canvas');
+    thumb.width = 128;
+    thumb.height = 128;
+    const tctx = thumb.getContext('2d');
+    if (tctx) {
+      const s = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      const sx = Math.max(0, ((img.naturalWidth || img.width) - s) / 2);
+      const sy = Math.max(0, ((img.naturalHeight || img.height) - s) / 2);
+      tctx.drawImage(img, sx, sy, s, s, 0, 0, 128, 128);
+      app.loadedIconDataUrl = thumb.toDataURL('image/png');
     }
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
   }
-
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error(t('errIcon'));
-  return new Uint8Array(await blob.arrayBuffer());
 }
 
+async function renderAdaptiveIconPngBytes(size = 512) {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  drawAdaptiveIconCanvas(c, app.loadedIconImg, {
+    bgColor: $('#iconBgColor')?.value || '#2563eb',
+    paddingPct: $('#iconPadding')?.value ?? 10,
+    shape: $('#iconShape')?.value || 'squircle',
+    appName: $('#appName')?.value || 'App',
+  });
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error(t('errIcon'));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), canvas: c };
+}
+
+function refreshIconPreviews() {
+  const opts = {
+    bgColor: $('#iconBgColor')?.value || '#2563eb',
+    paddingPct: $('#iconPadding')?.value ?? 10,
+    shape: $('#iconShape')?.value || 'squircle',
+    appName: $('#appName')?.value || 'App',
+  };
+  if ($('#iconPadVal')) $('#iconPadVal').textContent = `${opts.paddingPct}%`;
+  const mini = $('#iconMiniCanvas');
+  if (mini) drawAdaptiveIconCanvas(mini, app.loadedIconImg, opts);
+  const splashIco = $('#previewIconCanvas');
+  if (splashIco) drawAdaptiveIconCanvas(splashIco, app.loadedIconImg, opts);
+  const appIco = $('#previewMiniIconCanvas');
+  if (appIco) drawAdaptiveIconCanvas(appIco, app.loadedIconImg, opts);
+}
+
+function readBottomNavRows() {
+  const rows = [];
+  $$('#bottomNavRows .nav-row').forEach((row) => {
+    const label = row.querySelector('.nav-lbl-inp')?.value?.trim() || '';
+    const url = row.querySelector('.nav-url-inp')?.value?.trim() || '';
+    if (label || url) rows.push({ label, url, icon: 'home' });
+  });
+  return normalizeBottomTabs(rows);
+}
+
+function addBottomNavRow(item = { label: '', url: '' }) {
+  const wrap = $('#bottomNavRows');
+  if (!wrap || wrap.childElementCount >= 5) return;
+  const row = document.createElement('div');
+  row.className = 'nav-row';
+
+  const lbl = document.createElement('input');
+  lbl.type = 'text';
+  lbl.maxLength = 20;
+  lbl.className = 'nav-lbl-inp';
+  lbl.placeholder = t('navTabLabelPh');
+  lbl.value = item.label || '';
+  lbl.addEventListener('input', updatePhonePreview);
+
+  const url = document.createElement('input');
+  url.type = 'text';
+  url.maxLength = 512;
+  url.className = 'nav-url-inp';
+  url.placeholder = t('navTabUrlPh');
+  url.value = item.url || '';
+  url.addEventListener('input', updatePhonePreview);
+
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'btn btn-sm';
+  del.textContent = '×';
+  del.setAttribute('aria-label', 'Remove tab');
+  del.addEventListener('click', () => {
+    row.remove();
+    updatePhonePreview();
+  });
+
+  row.append(lbl, url, del);
+  wrap.appendChild(row);
+  updatePhonePreview();
+}
+
+function setBottomNavRows(tabs = []) {
+  const wrap = $('#bottomNavRows');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  for (const tab of normalizeBottomTabs(tabs)) {
+    addBottomNavRow(tab);
+  }
+}
+
+function isLightHex(hex) {
+  const clean = normalizeHexColor(hex).slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+}
+
+function setPreviewMode(mode) {
+  app.previewMode = mode === 'app' ? 'app' : 'splash';
+  $$('.pmode-btn').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.pmode === app.previewMode));
+  const splashView = $('#previewSplashView');
+  const appView = $('#previewScreen');
+  if (splashView) {
+    splashView.hidden = app.previewMode !== 'splash';
+    if (!splashView.hidden) triggerMotion(splashView, 'anim-pane');
+  }
+  if (appView) {
+    appView.hidden = app.previewMode !== 'app';
+    if (!appView.hidden) triggerMotion(appView, 'anim-pane');
+  }
+}
+
+function updatePhonePreview() {
+  refreshIconPreviews();
+  const appName = $('#appName')?.value?.trim() || 'My App';
+  const themeColor = normalizeHexColor($('#themeColor')?.value);
+  const splashBg = normalizeHexColor($('#splashBgColor')?.value || themeColor, themeColor);
+  const src = currentSource();
+  const splashOn = $('#splashBox')?.checked !== false;
+
+  if ($('#previewAppTitle')) $('#previewAppTitle').textContent = appName;
+  if ($('#previewAppLabel')) $('#previewAppLabel').textContent = appName;
+  if ($('#previewSplashLabel')) $('#previewSplashLabel').textContent = appName;
+  if ($('#previewStatusbar')) {
+    $('#previewStatusbar').style.backgroundColor = themeColor;
+    $('#previewStatusbar').style.color = isLightHex(themeColor) ? '#0f172a' : '#ffffff';
+  }
+
+  const splashView = $('#previewSplashView');
+  if (splashView) {
+    const activeBg = splashOn ? splashBg : '#ffffff';
+    splashView.style.backgroundColor = activeBg;
+    splashView.style.color = isLightHex(activeBg) ? '#0f172a' : '#ffffff';
+  }
+
+  let targetText = '';
+  if (src === 'website') targetText = $('#urlInput')?.value?.trim() || 'https://example.com';
+  else if (src === 'html') targetText = 'file:///android_asset/www/index.html';
+  else if (src === 'zip') targetText = $('#archiveInput')?.files?.[0]?.name || 'archive.zip';
+  else targetText = activeGithubRepo() || 'owner/repository';
+  if ($('#previewTargetLabel')) $('#previewTargetLabel').textContent = targetText;
+
+  const htmlBox = $('#previewHtmlBox');
+  if (htmlBox) {
+    const htmlTxt = src === 'html' ? ($('#htmlInput')?.value?.trim() || '') : '';
+    htmlBox.hidden = !htmlTxt;
+    if (htmlTxt) $('#previewHtmlSnippet').textContent = htmlTxt.slice(0, 180);
+  }
+
+  const tabs = readBottomNavRows();
+  const bnav = $('#previewBottomNav');
+  if (bnav) {
+    bnav.replaceChildren();
+    bnav.hidden = tabs.length < 2;
+    for (const tab of tabs) {
+      const s = document.createElement('span');
+      s.textContent = tab.label;
+      bnav.appendChild(s);
+    }
+  }
+}
+
+/* ============ কাস্টম ফর্ম helper ও প্রজেক্ট সংরক্ষণ ============ */
 function addBlobOrChunks(add, path, content) {
   const size = content instanceof Blob ? content.size : content.byteLength;
   if (size <= LIMITS.CHUNK_BYTES) {
@@ -497,7 +919,6 @@ function bumpVersionName(vname) {
 }
 
 function clearUpdateMode() {
-  app.updatingApp = null;
   app.repackagingFrom = null;
   $('#updateBanner').hidden = true;
   $('#signLockedNote').hidden = true;
@@ -505,24 +926,53 @@ function clearUpdateMode() {
   $('#packageName').readOnly = false;
 }
 
-function fillFormFromProfile(profile) {
-  showPanel('build');
+function openProjectWorkspace(profile, subtab = 'source') {
+  app.activeProject = profile;
+  app.repackagingFrom = null;
+  app.loadedIconImg = null;
+  app.loadedIconDataUrl = profile.iconDataUrl || '';
+  app.lastWsTabIdx = 0;
+  closeMobilePreview();
+
+  $('#projectsHomeView').hidden = true;
+  const ws = $('#projectWorkspaceView');
+  ws.hidden = false;
+  triggerMotion(ws, 'anim-slide-forward');
+  if (typeof window !== 'undefined' && window.scrollY > 90) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  $('#wsProjectTitle').textContent = profile.appName || profile.packageName || 'Project';
+  $('#wsProjectMeta').textContent = [profile.packageName || 'repo-config', `v${profile.versionName || '1.0.0'} (${profile.versionCode || 1})`].join(' · ');
 
   const srcRadio = $('#buildForm').querySelector(`input[name="source"][value="${profile.source || 'website'}"]`);
   if (srcRadio) srcRadio.checked = true;
+  const cfgRadio = $('#buildForm').querySelector(`input[name="repoConfigMode"][value="${profile.repoConfigMode || 'custom'}"]`);
+  if (cfgRadio) cfgRadio.checked = true;
   syncSource();
 
-  if (profile.url) $('#urlInput').value = profile.url;
-  if (profile.source === 'html' && profile.html) $('#htmlInput').value = profile.html;
+  $('#urlInput').value = profile.url || '';
+  $('#htmlInput').value = profile.html || '';
+  $('#repoUrlInput').value = profile.repo ? `https://github.com/${profile.repo}` : '';
   if (profile.source === 'github' && profile.repo) {
-    $('#repoUrlInput').value = `https://github.com/${profile.repo}`;
-    onRepoChange(profile.repo).catch(() => undefined);
+    onRepoChange(profile.repo, profile.branch || '', profile.folder || '').catch(() => undefined);
   }
 
   $('#appName').value = profile.appName || '';
   $('#packageName').value = profile.packageName || '';
-  $('#packageName').dataset.touched = '1';
+  $('#packageName').dataset.touched = profile.packageName ? '1' : '';
+  $('#packageName').readOnly = false;
+  $('#versionName').value = profile.versionName || '1.0.0';
+  $('#versionCode').value = String(profile.versionCode || 1);
   if (profile.minSdk) $('#minSdk').value = String(profile.minSdk);
+
+  $('#iconBgColor').value = normalizeHexColor(profile.iconBgColor, '#2563eb');
+  $('#iconPadding').value = String(profile.iconPadding ?? 10);
+  $('#iconShape').value = profile.iconShape || 'squircle';
+  if (profile.iconDataUrl) {
+    const img = new Image();
+    img.onload = () => { app.loadedIconImg = img; refreshIconPreviews(); };
+    img.src = profile.iconDataUrl;
+  }
 
   const fmtVal = ['apk', 'aab', 'both'].includes(profile.outputFormat) ? profile.outputFormat : 'apk';
   const fmtRadio = $('#buildForm').querySelector(`input[name="outputFormat"][value="${fmtVal}"]`);
@@ -538,51 +988,83 @@ function fillFormFromProfile(profile) {
   form.querySelector('input[name="permNotifications"]').checked = Boolean(perms.notifications);
 
   $('#themeColor').value = normalizeHexColor(profile.themeColor);
+  $('#splashBox').checked = profile.splashEnabled !== false;
+  $('#splashBgColor').value = normalizeHexColor(profile.splashBgColor || profile.themeColor);
   $('#pullRefreshBox').checked = profile.pullToRefresh !== false;
   $('#fullscreenBox').checked = Boolean(profile.fullscreen);
-}
+  $('#pinchZoomBox').checked = profile.pinchZoom !== false;
+  $('#exitConfirmBox').checked = profile.exitConfirm !== false;
+  if ($('#cleanUaBox')) $('#cleanUaBox').checked = Boolean(profile.cleanUserAgent);
+  if ($('#r8ShrinkBox')) $('#r8ShrinkBox').checked = Boolean(profile.r8Shrink);
+  $('#orientationSelect').value = normalizeOrientation(profile.orientation);
+  $('#externalLinksSelect').value = profile.externalLinks === 'external_browser' ? 'external_browser' : 'in_app';
+  $('#offlineMsgInput').value = profile.offlineMessage || '';
 
-function enterUpdateMode(profile) {
-  app.updatingApp = profile;
-  app.repackagingFrom = null;
-  fillFormFromProfile(profile);
+  setBottomNavRows(profile.bottomNav || []);
 
-  const nextCode = (Number(profile.versionCode) || 1) + 1;
-  $('#updateBannerText').textContent = t('updatingNotice', { name: profile.appName, code: nextCode });
-  $('#updateBanner').hidden = false;
+  $('#bridgeBox').checked = profile.bridgeEnabled !== false;
+  $('#appLockBox').checked = profile.appLock === 'biometric';
+  $('#deepSchemeInput').value = profile.deepLinkScheme || '';
+  $('#deepHostInput').value = profile.deepLinkHost || '';
+  $('#updateFeedInput').value = profile.updateFeedUrl || '';
+  $('#customCssInput').value = profile.customCss || '';
+  $('#customJsInput').value = profile.customJs || '';
 
-  $('#packageName').readOnly = true;
-  $('#versionName').value = bumpVersionName(profile.versionName || '1.0.0');
-  $('#versionCode').value = String(nextCode);
+  $('#admobAppInput').value = profile.admobAppId || '';
+  $('#admobBannerInput').value = profile.admobBannerId || '';
+  $('#admobInterInput').value = profile.admobInterstitialId || '';
 
-  // সংরক্ষিত কী পুনর্ব্যবহার — ২য় বার কী দিতে হবে না
-  if (profile.hasSavedKey) {
-    const autoRadio = $('#buildForm').querySelector('input[name="signingMode"][value="auto"]');
-    if (autoRadio) autoRadio.checked = true;
-    syncSigning();
-    $('#signingModeGroup').hidden = true;
-    $('#signLockedNote').textContent = t('signLockedNote', { pkg: profile.packageName });
-    $('#signLockedNote').hidden = false;
+  $('#featureTaglineInput').value = profile.tagline || '';
+  $('#privacyEmailInput').value = profile.privacyEmail || '';
+  if ($('#devSha256Input')) {
+    const cachedFp = profile.packageName ? (app.repoSha256Map.get(safePkgSlug(profile.packageName)) || '') : '';
+    $('#devSha256Input').value = cachedFp;
   }
 
-  $('#buildForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (profile.hasSavedKey && profile.packageName) {
+    $('#signLockedNote').textContent = t('signLockedNote', { pkg: profile.packageName });
+    $('#signLockedNote').hidden = false;
+  } else {
+    $('#signLockedNote').hidden = true;
+  }
+  $('#updateBanner').hidden = true;
+  $('#buildError').textContent = '';
+
+  showWorkspaceSubtab(subtab);
+  setPreviewMode(profile.splashEnabled === false ? 'app' : 'splash');
+  updatePhonePreview();
+  checkRepoCommitSync(profile).catch(() => undefined);
+}
+
+async function checkRepoCommitSync(profile) {
+  const banner = $('#repoSyncBanner');
+  if (!banner) return;
+  banner.hidden = true;
+  if (!app.gh || profile.source !== 'github' || !profile.repo || !profile.lastSyncedCommitSha) return;
+  try {
+    const branches = await app.gh.listBranches(profile.repo);
+    const b = branches.find((x) => x.name === (profile.branch || 'main')) || branches[0];
+    const latestSha = b?.commit?.sha;
+    if (latestSha && latestSha !== profile.lastSyncedCommitSha) {
+      $('#repoSyncText').textContent = t('repoSyncNotice', { repo: profile.repo, sha: latestSha.slice(0, 7) });
+      banner.hidden = false;
+    }
+  } catch { /* ignore */ }
 }
 
 function enterRepackageMode(profile) {
-  app.updatingApp = null;
+  openProjectWorkspace(profile, 'source');
   app.repackagingFrom = profile.packageName || null;
-  fillFormFromProfile(profile);
+  const cfgRadio = $('#buildForm').querySelector('input[name="repoConfigMode"][value="custom"]');
+  if (cfgRadio) cfgRadio.checked = true;
+  syncRepoConfigMode();
 
   const sameCode = Number(profile.versionCode) || 1;
   $('#updateBannerText').textContent = t('repackNotice', { name: profile.appName || profile.packageName, code: sameCode });
   $('#updateBanner').hidden = false;
-
   $('#packageName').readOnly = false;
-  $('#versionName').value = profile.versionName || '1.0.0';
   $('#versionCode').value = String(sameCode);
-
   $('#signLockedNote').hidden = true;
-  $('#signingModeGroup').hidden = false;
 
   $('#packageName').scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => {
@@ -591,28 +1073,32 @@ function enterRepackageMode(profile) {
   }, 180);
 }
 
-async function collectValues(form) {
+function snapshotFormAsDraft(existing = app.activeProject) {
+  const form = $('#buildForm');
   const fd = new FormData(form);
-  const appName = String(fd.get('appName') || '').trim();
-  let packageName = String(fd.get('packageName') || '').trim();
+  const src = currentSource();
+  const repoConfigMode = (src === 'zip' || src === 'github') ? currentRepoConfigMode() : 'custom';
+  const appName = String(fd.get('appName') || existing?.appName || 'My App').trim().slice(0, 40);
+  let packageName = String(fd.get('packageName') || existing?.packageName || '').trim();
   if (!packageName && appName) packageName = suggestPackageName(appName);
-  const versionName = String(fd.get('versionName') || '').trim().replace(/^v(?=\d)/i, '');
-  const versionCode = normalizeVersionCode(fd.get('versionCode'));
-  const signingMode = app.updatingApp?.hasSavedKey ? 'auto' : currentSigningMode();
-  const outputFormat = currentOutputFormat();
 
-  const v = {
-    source: currentSource(),
-    url: normalizeWebsiteUrl(String(fd.get('url') || '')),
-    html: String(fd.get('html') || ''),
-    repo: activeGithubRepo(),
-    branch: String(fd.get('branch') || ''),
-    folder: String(fd.get('folder') || ''),
+  const rawIconBg = normalizeHexColor(fd.get('iconBgColor'));
+  return {
+    ...(existing || {}),
+    id: existing?.id || makeProjectSlug(packageName || appName || crypto.randomUUID()),
     appName,
     packageName,
-    versionName,
-    versionCode,
-    minSdk: Number(fd.get('minSdk')),
+    versionName: String(fd.get('versionName') || '1.0.0').trim().replace(/^v(?=\d)/i, '') || '1.0.0',
+    versionCode: normalizeVersionCode(fd.get('versionCode')) || 1,
+    minSdk: Number(fd.get('minSdk')) || 24,
+    source: src,
+    repoConfigMode,
+    url: src === 'website' ? normalizeWebsiteUrl(String(fd.get('url') || '')) : (existing?.url || ''),
+    html: src === 'html' ? String(fd.get('html') || '').slice(0, 100000) : (existing?.html || ''),
+    repo: activeGithubRepo() || existing?.repo || '',
+    branch: String(fd.get('branch') || existing?.branch || ''),
+    folder: String(fd.get('folder') || existing?.folder || ''),
+    outputFormat: currentOutputFormat(),
     permissions: {
       internet: form.querySelector('input[name="permInternet"]').checked,
       camera: form.querySelector('input[name="permCamera"]').checked,
@@ -622,45 +1108,150 @@ async function collectValues(form) {
       notifications: form.querySelector('input[name="permNotifications"]').checked,
     },
     themeColor: normalizeHexColor(fd.get('themeColor')),
+    splashEnabled: Boolean(form.querySelector('input[name="splashEnabled"]').checked),
+    splashBgColor: normalizeHexColor(fd.get('splashBgColor')),
     pullToRefresh: Boolean(form.querySelector('input[name="pullToRefresh"]').checked),
     fullscreen: Boolean(form.querySelector('input[name="fullscreen"]').checked),
-    outputFormat,
+    pinchZoom: Boolean(form.querySelector('input[name="pinchZoom"]').checked),
+    exitConfirm: Boolean(form.querySelector('input[name="exitConfirm"]').checked),
+    cleanUserAgent: Boolean(form.querySelector('input[name="cleanUserAgent"]')?.checked),
+    r8Shrink: Boolean(form.querySelector('input[name="r8Shrink"]')?.checked),
+    orientation: normalizeOrientation(fd.get('orientation')),
+    externalLinks: fd.get('externalLinks') === 'external_browser' ? 'external_browser' : 'in_app',
+    offlineMessage: String(fd.get('offlineMessage') || '').trim().slice(0, 200),
+    bottomNav: readBottomNavRows(),
+    bridgeEnabled: Boolean(form.querySelector('input[name="bridgeEnabled"]').checked),
+    appLock: form.querySelector('input[name="appLock"]').checked ? 'biometric' : 'none',
+    deepLinkScheme: normalizeDeepLinkScheme(fd.get('deepLinkScheme')),
+    deepLinkHost: normalizeDeepLinkHost(fd.get('deepLinkHost')),
+    updateFeedUrl: String(fd.get('updateFeedUrl') || '').trim().slice(0, 512),
+    customCss: String(fd.get('customCss') || '').slice(0, 16000),
+    customJs: String(fd.get('customJs') || '').slice(0, 16000),
+    admobAppId: String(fd.get('admobAppId') || '').trim(),
+    admobBannerId: String(fd.get('admobBannerId') || '').trim(),
+    admobInterstitialId: String(fd.get('admobInterstitialId') || '').trim(),
+    iconBgColor: rawIconBg,
+    iconPadding: Number(fd.get('iconPadding') ?? 10),
+    iconShape: String(fd.get('iconShape') || 'squircle'),
+    iconDataUrl: app.loadedIconDataUrl || existing?.iconDataUrl || '',
+    tagline: $('#featureTaglineInput')?.value?.trim() || existing?.tagline || '',
+    privacyEmail: $('#privacyEmailInput')?.value?.trim() || existing?.privacyEmail || '',
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+async function persistDraftToRepo(profile) {
+  saveLocalApp(profile);
+  const idx = app.apps.findIndex((a) => projectKey(a) === profile.id);
+  if (idx >= 0) app.apps[idx] = profile;
+  else app.apps.unshift(profile);
+
+  if (app.gh && app.repo && navigator.onLine !== false) {
+    const path = `.ghbuilder/apps/${profile.id}.json`;
+    try {
+      const existing = await app.gh.getContent(app.repo, path);
+      await app.gh.putContent(
+        app.repo,
+        path,
+        ENC.encode(JSON.stringify(profile, null, 2)),
+        `draft: ${profile.appName || profile.id}`,
+        existing?.sha,
+      );
+    } catch { /* offline / deferred safely */ }
+  }
+}
+
+class FieldValidationError extends Error {
+  constructor(message, fieldSelector) {
+    super(message);
+    this.fieldSelector = fieldSelector;
+  }
+}
+
+async function collectValues(form) {
+  const fd = new FormData(form);
+  const source = currentSource();
+  const repoConfigMode = (source === 'zip' || source === 'github') ? currentRepoConfigMode() : 'custom';
+  const useRepoConfig = repoConfigMode === 'in_repo';
+
+  let appName = String(fd.get('appName') || '').trim();
+  let packageName = String(fd.get('packageName') || '').trim();
+  if (useRepoConfig && !appName) appName = app.activeProject?.appName || 'App';
+  if (!packageName && appName) packageName = suggestPackageName(appName);
+
+  const versionName = useRepoConfig
+    ? (String(fd.get('versionName') || '1.0.0').trim() || '1.0.0')
+    : String(fd.get('versionName') || '').trim().replace(/^v(?=\d)/i, '');
+  const versionCode = useRepoConfig
+    ? (normalizeVersionCode(fd.get('versionCode')) || 1)
+    : normalizeVersionCode(fd.get('versionCode'));
+  const signingMode = currentSigningMode();
+  const outputFormat = currentOutputFormat();
+
+  const fbFile = fd.get('firebaseJsonFile');
+  let firebaseBytes = null;
+  if (fbFile instanceof File && fbFile.size > 0) {
+    firebaseBytes = new Uint8Array(await fbFile.arrayBuffer());
+  }
+
+  const draft = snapshotFormAsDraft(app.activeProject);
+  const v = {
+    ...draft,
+    appName,
+    packageName,
+    versionName,
+    versionCode,
+    useRepoConfig,
     signingMode,
+    outputFormat,
     keystoreBytes: null,
     keystorePass: String(fd.get('keystorePass') || ''),
     keyAlias: String(fd.get('keyAlias') || '').trim(),
     keyPass: String(fd.get('keyPass') || ''),
+    firebaseGoogleServicesJson: firebaseBytes,
   };
 
-  if (!v.appName || v.appName.length > 40) throw new Error(t('errAppName'));
-  if (!isValidPackageName(v.packageName)) throw new Error(t('errPackage'));
-  if (!VERSION_RE.test(v.versionName)) throw new Error(t('errVersion'));
-  if (!v.versionCode) throw new Error(t('errVersionCode'));
-  if (!ALLOWED_MIN_SDK.includes(v.minSdk)) throw new Error(t('errMinSdk'));
+  if (!useRepoConfig) {
+    if (!v.appName || v.appName.length > 40) throw new FieldValidationError(t('errAppName'), '#appName');
+    if (!isValidPackageName(v.packageName)) throw new FieldValidationError(t('errPackage'), '#packageName');
+    if (!VERSION_RE.test(v.versionName)) throw new FieldValidationError(t('errVersion'), '#versionName');
+    if (!v.versionCode) throw new FieldValidationError(t('errVersionCode'), '#versionCode');
+    if (!ALLOWED_MIN_SDK.includes(v.minSdk)) throw new FieldValidationError(t('errMinSdk'), '#minSdk');
+  }
 
-  if (v.source === 'website' && !isValidWebsiteUrl(v.url)) throw new Error(t('errUrl'));
-  if (v.source === 'html' && !v.html.trim()) throw new Error(t('errHtmlEmpty'));
+  if (v.source === 'website' && !isValidWebsiteUrl(v.url)) throw new FieldValidationError(t('errUrl'), '#urlInput');
+  if (v.source === 'html' && !v.html.trim()) throw new FieldValidationError(t('errHtmlEmpty'), '#htmlInput');
   if (v.source === 'zip') {
     const file = fd.get('archive');
-    if (!(file instanceof File) || file.size === 0) throw new Error(t('errZipMissing'));
+    if (!(file instanceof File) || file.size === 0) throw new FieldValidationError(t('errZipMissing'), '#archiveInput');
     const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-    if (!isZip(head)) throw new Error(t('errZipInvalid'));
+    if (!isZip(head)) throw new FieldValidationError(t('errZipInvalid'), '#archiveInput');
     v.archiveFile = file;
   }
   if (v.source === 'github') {
-    if (!REPO_RE.test(v.repo)) throw new Error(t('errRepoSelect'));
-    if (!isSafeBranch(v.branch)) throw new Error(t('errBranchSelect'));
-    if (v.folder && !normalizeRepoPath(v.folder)) throw new Error(t('errFolder'));
+    if (!REPO_RE.test(v.repo)) throw new FieldValidationError(t('errRepoSelect'), '#repoUrlInput');
+    if (!isSafeBranch(v.branch)) throw new FieldValidationError(t('errBranchSelect'), '#branchSelect');
+    if (v.folder && !normalizeRepoPath(v.folder)) throw new FieldValidationError(t('errFolder'), '#folderSelect');
   }
 
   if (v.signingMode === 'custom') {
     const ksFile = fd.get('keystoreFile');
-    if (!(ksFile instanceof File) || ksFile.size === 0) throw new Error(t('errKeystoreMissing'));
-    if (!v.keystorePass || !v.keyAlias || !v.keyPass) throw new Error(t('errKeystoreFields'));
+    if (!(ksFile instanceof File) || ksFile.size === 0) throw new FieldValidationError(t('errKeystoreMissing'), '#keystoreFile');
+    if (!v.keystorePass || !v.keyAlias || !v.keyPass) throw new FieldValidationError(t('errKeystoreFields'), '#keystorePass');
     v.keystoreBytes = new Uint8Array(await ksFile.arrayBuffer());
   }
 
-  v.icon = await processIconFile(fd.get('icon'));
+  if (!useRepoConfig && (app.loadedIconImg || (fd.get('icon') instanceof File && fd.get('icon').size > 0))) {
+    if (fd.get('icon') instanceof File && fd.get('icon').size > 0) {
+      app.loadedIconImg = await loadIconBitmapFromFile(fd.get('icon'));
+    }
+    const { bytes } = await renderAdaptiveIconPngBytes(512);
+    v.icon = bytes;
+    v.iconDataUrl = app.loadedIconDataUrl || v.iconDataUrl || '';
+  } else {
+    v.icon = null;
+  }
+
   return v;
 }
 
@@ -685,6 +1276,7 @@ async function startBuild(v) {
   let startUrl = null;
   const add = new Map();
   let nativeFiles = null;
+  let commitShaUsed = v.lastSyncedCommitSha || '';
 
   updatePushProgress(0.12, t('pushPreparing'));
 
@@ -699,6 +1291,10 @@ async function startBuild(v) {
   }
   if (v.source === 'zip') addBlobOrChunks(add, `${dir}/source.zip`, v.archiveFile);
   if (v.source === 'github') {
+    const branches = app.branchesCache.get(v.repo) || (await app.gh.listBranches(v.repo));
+    const bObj = branches.find((b) => b.name === v.branch);
+    if (bObj?.commit?.sha) commitShaUsed = bObj.commit.sha;
+
     const repoFiles = await fetchRepoFolder(v.repo, v.branch, normalizeRepoPath(v.folder) ?? '', (done, total) => {
       updatePushProgress(0.12 + (done / Math.max(1, total)) * 0.22, t('loadingRepos'));
     });
@@ -713,6 +1309,11 @@ async function startBuild(v) {
     for (const [path, content] of nativeFiles) {
       addBlobOrChunks(add, `${dir}/${path}`, content);
     }
+    if (v.firebaseGoogleServicesJson) {
+      add.set(`${dir}/.ghbuilder-firebase/google-services.json`, v.firebaseGoogleServicesJson);
+    }
+  } else if (v.source === 'zip' && v.useRepoConfig) {
+    // ZIP will be unpacked cleanly in GitHub Actions; keep metadata only
   } else {
     const smallWebFiles = new Map();
     const largeWebFiles = new Map();
@@ -731,8 +1332,29 @@ async function startBuild(v) {
         icon: v.icon,
         permissions: v.permissions,
         themeColor: v.themeColor,
+        splashEnabled: v.splashEnabled,
+        splashBgColor: v.splashBgColor,
         fullscreen: v.fullscreen,
         pullToRefresh: v.pullToRefresh,
+        pinchZoom: v.pinchZoom,
+        exitConfirm: v.exitConfirm,
+        orientation: v.orientation,
+        externalLinks: v.externalLinks,
+        offlineMessage: v.offlineMessage,
+        bottomNav: v.bottomNav,
+        bridgeEnabled: v.bridgeEnabled,
+        appLock: v.appLock,
+        deepLinkScheme: v.deepLinkScheme,
+        deepLinkHost: v.deepLinkHost,
+        updateFeedUrl: v.updateFeedUrl,
+        customCss: v.customCss,
+        customJs: v.customJs,
+        cleanUserAgent: Boolean(v.cleanUserAgent),
+        r8Shrink: Boolean(v.r8Shrink),
+        admobAppId: ADMOB_APP_RE.test(v.admobAppId) ? v.admobAppId : '',
+        admobBannerId: ADMOB_UNIT_RE.test(v.admobBannerId) ? v.admobBannerId : '',
+        admobInterstitialId: ADMOB_UNIT_RE.test(v.admobInterstitialId) ? v.admobInterstitialId : '',
+        firebaseGoogleServicesJson: v.firebaseGoogleServicesJson,
       },
       smallWebFiles,
     );
@@ -740,25 +1362,19 @@ async function startBuild(v) {
     for (const [path, content] of largeWebFiles) addBlobOrChunks(add, `${dir}/app/src/main/assets/www/${path}`, content);
   }
 
-  // সাইনিং ও অ্যাপ মেটাডাটা যোগ (GitHub Actions নিরাপদে .ghbuilder/ এ সেভ করবে)
+  const profileSlug = v.id || makeProjectSlug(v.packageName || v.appName);
   const appProfile = {
-    appName: v.appName,
-    packageName: v.packageName,
-    versionName: v.versionName,
-    versionCode: v.versionCode,
-    minSdk: v.minSdk,
-    source: v.source,
-    url: v.source === 'website' ? v.url : '',
-    html: (v.source === 'html' && v.html.length <= 100000) ? v.html : '',
-    repo: v.source === 'github' ? v.repo : '',
-    branch: v.source === 'github' ? v.branch : '',
-    folder: v.source === 'github' ? v.folder : '',
-    permissions: v.permissions,
-    themeColor: v.themeColor,
-    fullscreen: v.fullscreen,
-    pullToRefresh: v.pullToRefresh,
-    outputFormat: v.outputFormat,
+    ...v,
+    id: profileSlug,
+    archiveFile: undefined,
+    keystoreBytes: undefined,
+    keystorePass: undefined,
+    keyPass: undefined,
+    firebaseGoogleServicesJson: undefined,
+    icon: undefined,
+    isDraft: false,
     hasSavedKey: true,
+    lastSyncedCommitSha: commitShaUsed,
     lastBuildId: id,
     runLabel,
     updatedAt: new Date().toISOString(),
@@ -766,7 +1382,9 @@ async function startBuild(v) {
 
   add.set(`${dir}/.ghbuilder-meta.json`, ENC.encode(JSON.stringify({
     packageName: v.packageName,
+    profileSlug,
     outputFormat: v.outputFormat,
+    useRepoConfig: Boolean(v.useRepoConfig),
     forcePackageName: (app.repackagingFrom && v.packageName !== app.repackagingFrom) ? v.packageName : '',
     signingMode: v.signingMode,
     runLabel,
@@ -803,9 +1421,11 @@ async function startBuild(v) {
   updatePushProgress(1, t('buildStarted'));
 
   saveLocalApp(appProfile);
+  app.activeProject = appProfile;
   rememberBuild(id, {
     appName: v.appName,
     packageName: v.packageName,
+    projectId: profileSlug,
     versionCode: v.versionCode,
     versionName: v.versionName,
     sourceType: v.source,
@@ -833,12 +1453,16 @@ function watchBuild(id, runLabel) {
         app.polls.delete(id);
         const ok = run.conclusion === 'success';
         notify(ok ? t('buildOk') : t('buildFail'), !ok);
-        if (!$('#panel-history').hidden) await refreshHistory();
-        if (!$('#panel-apps').hidden) await refreshApps();
+        await refreshHistory();
+        await refreshApps();
+        if (app.activeProject) renderWorkspaceBuilds();
         return;
       }
-      if (!$('#panel-history').hidden) await refreshHistory();
-    } catch { /* পরের tick-এ আবার চেষ্টা */ }
+      if (!$('#panel-history').hidden || !$('#wsPaneKit').hidden) {
+        await refreshHistory();
+        if (app.activeProject) renderWorkspaceBuilds();
+      }
+    } catch { /* retry next tick */ }
     if (tries >= 260) {
       app.polls.delete(id);
       return;
@@ -849,7 +1473,7 @@ function watchBuild(id, runLabel) {
   app.polls.set(id, setTimeout(poll, 3000));
 }
 
-/* ============ আমার অ্যাপস ============ */
+/* ============ প্রজেক্ট তালিকা (হোম ড্যাশবোর্ড) ============ */
 async function refreshApps() {
   if (!app.gh || !app.repo) return;
   const sk = $('#appsSkeleton');
@@ -863,8 +1487,9 @@ async function refreshApps() {
       app.gh.listDir(app.repo, '.ghbuilder/apps'),
       app.gh.listReleases(app.repo),
     ]);
+    app.releases = releases;
 
-    const byPkg = { ...readLocalApps() };
+    const byKey = { ...readLocalApps() };
     const jsonEntries = dirEntries.filter((x) => x.type === 'file' && x.name.endsWith('.json'));
 
     await Promise.all(
@@ -873,10 +1498,12 @@ async function refreshApps() {
           const file = await app.gh.getContent(app.repo, entry.path);
           if (file?.content) {
             const parsed = JSON.parse(DEC.decode(base64ToBytes(file.content)));
-            if (parsed?.packageName) {
-              const prev = byPkg[parsed.packageName];
+            if (parsed?.packageName || parsed?.id) {
+              const k = projectKey(parsed);
+              parsed.id = k;
+              const prev = byKey[k];
               if (!prev || String(parsed.updatedAt || '') >= String(prev.updatedAt || '')) {
-                byPkg[parsed.packageName] = parsed;
+                byKey[k] = parsed;
               }
             }
           }
@@ -884,29 +1511,30 @@ async function refreshApps() {
       }),
     );
 
-    const releaseByTag = new Map();
-    for (const rel of releases) {
-      if (!String(rel.tag_name || '').startsWith('build-')) continue;
-      const assets = rel.assets || [];
-      const apk = assets.find((a) => a.name.endsWith('.apk') && SAFE_LINK.test(a.browser_download_url));
-      const aab = assets.find((a) => a.name.endsWith('.aab') && SAFE_LINK.test(a.browser_download_url));
-      if (apk || aab) {
-        releaseByTag.set(rel.tag_name.slice(6), {
-          apk: apk ? apk.browser_download_url : null,
-          aab: aab ? aab.browser_download_url : null,
-        });
-      }
-    }
-
-    const apps = Object.values(byPkg).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-    app.apps = apps;
-    renderApps(apps, releaseByTag);
+    app.apps = Object.values(byKey).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    renderFilteredProjects();
   } finally {
     if (sk) sk.hidden = true;
   }
 }
 
-function renderApps(apps, releaseByTag) {
+function renderFilteredProjects() {
+  const q = ($('#projectSearch')?.value || '').trim().toLowerCase();
+  const filter = app.projectFilter || 'all';
+  const filtered = app.apps.filter((item) => {
+    if (filter !== 'all' && (item.source || 'website') !== filter) return false;
+    if (!q) return true;
+    return (
+      String(item.appName || '').toLowerCase().includes(q) ||
+      String(item.packageName || '').toLowerCase().includes(q)
+    );
+  });
+  renderApps(filtered);
+}
+
+const SOURCE_KEYS = { website: 'srcLabelWebsite', html: 'srcLabelHtml', zip: 'srcLabelZip', github: 'srcLabelGithub' };
+
+function renderApps(apps) {
   const list = $('#appsList');
   list.replaceChildren();
   $('#appsEmpty').hidden = apps.length > 0;
@@ -917,99 +1545,202 @@ function renderApps(apps, releaseByTag) {
 
     const top = document.createElement('div');
     top.className = 'build-top';
+
+    const head = document.createElement('div');
+    head.className = 'project-card-head';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'project-avatar';
+    avatar.style.backgroundColor = normalizeHexColor(item.iconBgColor || item.themeColor);
+    if (item.iconDataUrl) {
+      const img = document.createElement('img');
+      img.src = item.iconDataUrl;
+      img.alt = '';
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = (item.appName || 'A').slice(0, 2).toUpperCase();
+    }
+
     const titleWrap = document.createElement('div');
     const name = document.createElement('div');
     name.className = 'build-name';
-    name.textContent = item.appName || item.packageName;
+    name.textContent = item.appName || item.packageName || 'Untitled';
     const pkg = document.createElement('div');
     pkg.className = 'build-meta';
-    pkg.textContent = item.packageName;
+    pkg.textContent = item.packageName || t(SOURCE_KEYS[item.source] || 'srcLabelWebsite');
     titleWrap.append(name, pkg);
+    head.append(avatar, titleWrap);
 
     const badge = document.createElement('span');
-    badge.className = 'status-tag ok';
-    const dot = document.createElement('span');
-    dot.className = 'status-dot';
-    dot.setAttribute('aria-hidden', 'true');
-    const badgeLabel = document.createElement('span');
-    badgeLabel.textContent = t('signedKeyBadge');
-    badge.append(dot, badgeLabel);
-    top.append(titleWrap, badge);
+    badge.className = item.isDraft ? 'status-tag warn' : 'status-tag ok';
+    badge.textContent = item.isDraft ? t('draftBadge') : t('signedKeyBadge');
+    top.append(head, badge);
 
     const meta = document.createElement('div');
     meta.className = 'build-meta tabular-num';
-    meta.textContent = t('versionMeta', { vname: item.versionName || '1.0.0', vcode: item.versionCode || 1 });
+    const srcLabel = t(SOURCE_KEYS[item.source] || 'srcLabelWebsite');
+    meta.textContent = `${srcLabel} · ${t('versionMeta', { vname: item.versionName || '1.0.0', vcode: item.versionCode || 1 })}`;
 
     const actions = document.createElement('div');
     actions.className = 'build-actions';
 
-    const updateBtn = document.createElement('button');
-    updateBtn.type = 'button';
-    updateBtn.className = 'btn btn-primary';
-    updateBtn.textContent = t('updateAppBtn', { next: (Number(item.versionCode) || 1) + 1 });
-    updateBtn.addEventListener('click', () => enterUpdateMode(item));
-    actions.appendChild(updateBtn);
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'btn btn-primary';
+    openBtn.textContent = t('openWorkspaceBtn');
+    openBtn.addEventListener('click', () => openProjectWorkspace(item, 'source'));
+    actions.appendChild(openBtn);
 
-    const renameBtn = document.createElement('button');
-    renameBtn.type = 'button';
-    renameBtn.className = 'btn';
-    renameBtn.textContent = t('changePkgBtn');
-    renameBtn.addEventListener('click', () => enterRepackageMode(item));
-    actions.appendChild(renameBtn);
-
-    const relAssets = item.lastBuildId ? releaseByTag.get(item.lastBuildId) : null;
-    if (relAssets?.apk) {
-      const a = document.createElement('a');
-      a.className = 'btn';
-      a.href = relAssets.apk;
-      a.textContent = t('downloadApk');
-      actions.appendChild(a);
-    }
-    if (relAssets?.aab) {
-      const a = document.createElement('a');
-      a.className = 'btn';
-      a.href = relAssets.aab;
-      a.textContent = t('downloadAab');
-      actions.appendChild(a);
-    }
+    const cloneBtn = document.createElement('button');
+    cloneBtn.type = 'button';
+    cloneBtn.className = 'btn';
+    cloneBtn.textContent = t('cloneProjectBtn');
+    cloneBtn.addEventListener('click', () => duplicateProject(item));
+    actions.appendChild(cloneBtn);
 
     const keyBtn = document.createElement('button');
     keyBtn.type = 'button';
     keyBtn.className = 'btn key-btn';
     keyBtn.title = t('ksModalTitle');
-    keyBtn.setAttribute('aria-label', `${t('ksModalTitle')} — ${item.appName || item.packageName}`);
-    const svgNs = 'http://www.w3.org/2000/svg';
-    const keySvg = document.createElementNS(svgNs, 'svg');
-    keySvg.setAttribute('viewBox', '0 0 24 24');
-    keySvg.setAttribute('width', '17');
-    keySvg.setAttribute('height', '17');
-    keySvg.setAttribute('fill', 'none');
-    keySvg.setAttribute('stroke', 'currentColor');
-    keySvg.setAttribute('stroke-width', '2');
-    keySvg.setAttribute('stroke-linecap', 'round');
-    keySvg.setAttribute('stroke-linejoin', 'round');
-    keySvg.setAttribute('aria-hidden', 'true');
-    const c = document.createElementNS(svgNs, 'circle');
-    c.setAttribute('cx', '7.5');
-    c.setAttribute('cy', '15.5');
-    c.setAttribute('r', '4.5');
-    const p1 = document.createElementNS(svgNs, 'path');
-    p1.setAttribute('d', 'm21 2-9.6 9.6');
-    const p2 = document.createElementNS(svgNs, 'path');
-    p2.setAttribute('d', 'm15.5 7.5 3 3L22 7l-3-3');
-    keySvg.append(c, p1, p2);
-    const keyLbl = document.createElement('span');
-    keyLbl.textContent = t('keystoreBtn');
-    keyBtn.append(keySvg, keyLbl);
+    keyBtn.textContent = t('keystoreBtn');
     keyBtn.addEventListener('click', () => openKeystoreModal(item));
     actions.appendChild(keyBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-ghost btn-sm';
+    delBtn.textContent = t('deleteProjectBtn');
+    delBtn.addEventListener('click', () => deleteProject(item));
+    actions.appendChild(delBtn);
 
     li.append(top, meta, actions);
     list.appendChild(li);
   }
 }
 
-/* ============ কী-স্টোর ব্যাকআপ মডাল ============ */
+async function duplicateProject(item) {
+  const copyPkg = `${item.packageName || 'com.example.app'}_copy`.slice(0, 100);
+  const copy = {
+    ...item,
+    id: makeProjectSlug(`${item.id || item.appName}-copy-${Date.now().toString(36).slice(-4)}`),
+    appName: `${item.appName || 'App'} Copy`.slice(0, 40),
+    packageName: isValidPackageName(copyPkg) ? copyPkg : suggestPackageName(`${item.appName || 'App'} Copy`),
+    isDraft: true,
+    hasSavedKey: false,
+    lastBuildId: null,
+    updatedAt: new Date().toISOString(),
+  };
+  await persistDraftToRepo(copy);
+  notify(t('projectCloned'));
+  openProjectWorkspace(copy, 'source');
+}
+
+async function deleteProject(item) {
+  const key = projectKey(item);
+  removeLocalApp(key);
+  app.apps = app.apps.filter((a) => projectKey(a) !== key);
+  renderFilteredProjects();
+  if (app.gh && app.repo) {
+    try {
+      const existing = await app.gh.getContent(app.repo, `.ghbuilder/apps/${key}.json`);
+      if (existing?.sha) {
+        await app.gh.request(`/repos/${app.repo}/contents/.ghbuilder/apps/${key}.json`, {
+          method: 'DELETE',
+          body: { message: `remove draft ${key}`, sha: existing.sha },
+        });
+      }
+    } catch { /* ignore */ }
+  }
+}
+
+/* ============ স্টোর কিট ও QR মডাল ============ */
+function openQrModal(url) {
+  const mount = $('#qrSvgMount');
+  mount.replaceChildren();
+  mount.appendChild(renderQrSvgElement(url, 220));
+  $('#qrUrlPreview').textContent = url;
+  $('#qrOverlay').hidden = false;
+}
+
+function closeQrModal() {
+  $('#qrOverlay').hidden = true;
+}
+
+async function ensureProjectSha256Loaded(proj) {
+  if (!proj?.packageName || !app.gh || !app.repo || navigator.onLine === false) return;
+  const safePkg = safePkgSlug(proj.packageName);
+  if (app.repoSha256Map.has(safePkg)) {
+    const fp = app.repoSha256Map.get(safePkg);
+    if (fp && $('#devSha256Input') && !$('#devSha256Input').value.trim()) {
+      $('#devSha256Input').value = fp;
+      refreshStoreKitTools();
+    }
+    return;
+  }
+  try {
+    const credsBytes = await readRepoBytes(`.ghbuilder/keys/${safePkg}.json`);
+    if (!credsBytes) return;
+    const creds = JSON.parse(DEC.decode(credsBytes));
+    const fp = String(creds?.sha256 || '').trim().toUpperCase();
+    app.repoSha256Map.set(safePkg, fp);
+    if (fp && $('#devSha256Input') && !$('#devSha256Input').value.trim() && app.activeProject?.packageName === proj.packageName) {
+      $('#devSha256Input').value = fp;
+      refreshStoreKitTools();
+    }
+  } catch { /* no saved key yet */ }
+}
+
+async function refreshStoreKitTools() {
+  const proj = snapshotFormAsDraft(app.activeProject);
+  const fc = $('#featureCanvas');
+  if (fc) {
+    const iconRes = await renderAdaptiveIconPngBytes(256).catch(() => null);
+    drawFeatureGraphicCanvas(fc, {
+      appName: proj.appName || 'My App',
+      tagline: $('#featureTaglineInput')?.value?.trim() || 'Fast Android App built on GHbuilder',
+      themeColor: proj.themeColor,
+      iconCanvas: iconRes?.canvas || null,
+    });
+  }
+  const policy = generatePrivacyPolicy({
+    appName: proj.appName,
+    packageName: proj.packageName,
+    contactEmail: $('#privacyEmailInput')?.value?.trim() || 'support@example.com',
+    permissions: proj.permissions,
+    admobAppId: proj.admobAppId,
+    hasFirebase: Boolean(app.activeProject?.hasFirebase),
+  });
+  if ($('#privacyOutput')) $('#privacyOutput').value = policy.md;
+
+  const sha256 = $('#devSha256Input')?.value?.trim() || (proj.packageName ? app.repoSha256Map.get(safePkgSlug(proj.packageName)) : '') || '';
+  if ($('#assetLinksOutput')) {
+    $('#assetLinksOutput').value = generateAssetLinksJson({
+      packageName: proj.packageName || 'com.example.app',
+      sha256,
+    });
+  }
+  if ($('#appAdsOutput')) {
+    $('#appAdsOutput').value = generateAppAdsTxt({
+      admobAppId: proj.admobAppId || '',
+    });
+  }
+}
+
+function renderWorkspaceBuilds() {
+  const list = $('#wsBuildsList');
+  if (!list || !app.activeProject) return;
+  const targetPkg = app.activeProject.packageName;
+  const targetId = app.activeProject.id;
+  const meta = readMeta();
+  const filtered = (app.runs || []).filter((item) => {
+    const m = meta[item.id];
+    if (m && (m.packageName === targetPkg || m.projectId === targetId)) return true;
+    return targetPkg && String(item.name || '').includes(targetPkg);
+  });
+  renderHistoryItems(filtered, list, $('#wsBuildsEmpty'));
+}
+
+/* ============ কী-স্টোর ও SHA-1/SHA-256 মডাল ============ */
 function safePkgSlug(pkg) {
   return String(pkg || '').replace(/[^A-Za-z0-9._-]+/g, '_') || 'default_app';
 }
@@ -1077,11 +1808,15 @@ async function openKeystoreModal(item) {
       storePassword: String(creds.storePassword || ''),
       keyAlias: String(creds.keyAlias || ''),
       keyPassword: String(creds.keyPassword || ''),
+      sha1: String(creds.sha1 || ''),
+      sha256: String(creds.sha256 || ''),
     };
 
     setSecretRow('ksStorePassVal', app.activeKeystore.storePassword);
     setSecretRow('ksKeyPassVal', app.activeKeystore.keyPassword);
     $('#ksKeyAliasVal').textContent = app.activeKeystore.keyAlias || '—';
+    $('#ksSha1Val').textContent = app.activeKeystore.sha1 || '—';
+    $('#ksSha256Val').textContent = app.activeKeystore.sha256 || '—';
     details.hidden = false;
   } catch (err) {
     empty.textContent = errorText(err);
@@ -1115,8 +1850,9 @@ async function copyText(text) {
   }
 }
 
-/* ============ বিল্ড ইতিহাস ============ */
+/* ============ বিল্ড ইতিহাস (কোনো স্টেপ টাইমলাইন নেই) ============ */
 async function refreshHistory() {
+  if (!app.gh || !app.repo) return;
   const sk = $('#historySkeleton');
   const showSk = $('#historyList').childElementCount === 0;
   if (showSk && sk) {
@@ -1125,6 +1861,7 @@ async function refreshHistory() {
   }
   try {
     const [runs, releases] = await Promise.all([app.gh.listRuns(app.repo), app.gh.listReleases(app.repo)]);
+    app.releases = releases;
     const byTag = new Map();
     const byTitle = new Map();
     for (const rel of releases) {
@@ -1218,13 +1955,13 @@ async function refreshHistory() {
       }),
     );
 
-    renderHistory(items);
+    app.runs = items;
+    renderHistoryItems(items, $('#historyList'), $('#historyEmpty'));
+    if (app.activeProject) renderWorkspaceBuilds();
   } finally {
     if (sk) sk.hidden = true;
   }
 }
-
-const SOURCE_KEYS = { website: 'srcLabelWebsite', html: 'srcLabelHtml', zip: 'srcLabelZip', github: 'srcLabelGithub' };
 
 function statusOf(item) {
   if (item.status === 'queued_local') return [t('statusQueued'), 'warn is-live'];
@@ -1233,10 +1970,9 @@ function statusOf(item) {
   return [t('statusFailed'), 'bad'];
 }
 
-function renderHistory(items) {
-  const list = $('#historyList');
+function renderHistoryItems(items, list, emptyEl) {
   list.replaceChildren();
-  $('#historyEmpty').hidden = items.length > 0;
+  if (emptyEl) emptyEl.hidden = items.length > 0;
   const locale = getLang() === 'bn' ? 'bn-BD' : 'en-US';
 
   for (const item of items) {
@@ -1251,12 +1987,15 @@ function renderHistory(items) {
     const [label, tone] = statusOf(item);
     const statusEl = document.createElement('span');
     statusEl.className = `status-tag ${tone}`;
-    const dot = document.createElement('span');
-    dot.className = 'status-dot';
-    dot.setAttribute('aria-hidden', 'true');
+    if (tone.includes('is-live')) {
+      const dot = document.createElement('span');
+      dot.className = 'status-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      statusEl.appendChild(dot);
+    }
     const statusLabel = document.createElement('span');
     statusLabel.textContent = label;
-    statusEl.append(dot, statusLabel);
+    statusEl.appendChild(statusLabel);
     top.append(name, statusEl);
 
     const meta = document.createElement('div');
@@ -1295,6 +2034,13 @@ function renderHistory(items) {
       a.href = item.downloadApk;
       a.textContent = t('downloadApk');
       actions.appendChild(a);
+
+      const qrBtn = document.createElement('button');
+      qrBtn.type = 'button';
+      qrBtn.className = 'btn';
+      qrBtn.textContent = t('qrInstallBtn');
+      qrBtn.addEventListener('click', () => openQrModal(item.downloadApk));
+      actions.appendChild(qrBtn);
     }
     if (item.downloadAab) {
       const a = document.createElement('a');
@@ -1328,26 +2074,58 @@ function renderHistory(items) {
 function renderSettings() {
   $('#settingsUser').textContent = app.user ? `@${app.user.login}` : '';
   $('#settingsRepo').textContent = app.repo ?? '';
+  updatePwaInstallUI();
 }
 
 function logout() {
   clearSession();
   closeKeystoreModal();
+  closeQrModal();
+  $('#newProjectOverlay').hidden = true;
   for (const timer of app.polls.values()) clearTimeout(timer);
   app.polls.clear();
-  Object.assign(app, { token: null, gh: null, repo: null, user: null, repoList: null, tree: null, apps: [], updatingApp: null, repackagingFrom: null, activeKeystore: null });
+  Object.assign(app, {
+    token: null, gh: null, repo: null, user: null, repoList: null, tree: null,
+    apps: [], runs: [], releases: [], activeProject: null, repackagingFrom: null, activeKeystore: null,
+  });
   $('#tokenInput').value = '';
   clearUpdateMode();
   showScreen('login');
 }
 
 /* ============ ইভেন্ট ============ */
+initTheme();
+updateOfflineUI();
 populateLanguages();
+
+$('#themeToggle')?.addEventListener('click', (e) => {
+  toggleThemeAnimated(e);
+});
+
+$('#tokenVisBtn')?.addEventListener('click', () => {
+  const inp = $('#tokenInput');
+  const btn = $('#tokenVisBtn');
+  if (!inp || !btn) return;
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  const key = show ? 'tokenHide' : 'tokenShow';
+  btn.dataset.i18n = key;
+  btn.textContent = t(key);
+});
+
+$('#pwaInstallBtn')?.addEventListener('click', async () => {
+  if (!app.deferredInstallPrompt) return;
+  app.deferredInstallPrompt.prompt();
+  await app.deferredInstallPrompt.userChoice.catch(() => {});
+  app.deferredInstallPrompt = null;
+  updatePwaInstallUI();
+});
+
 $('#langSelect').addEventListener('change', (e) => {
   if (!LANGS.includes(e.target.value)) return;
   setLang(e.target.value);
   if (app.setupKey) setSetupScreen(app.setupKey.textKey, app.setupKey.btnKey);
-  if (!$('#panel-apps').hidden) refreshApps().catch(() => undefined);
+  if (!$('#panel-projects').hidden) renderFilteredProjects();
   if (!$('#panel-history').hidden) refreshHistory().catch(() => undefined);
   if (!$('#panel-settings').hidden) renderSettings();
 });
@@ -1392,9 +2170,123 @@ $$('.tab[data-panel]').forEach((tab) => tab.addEventListener('click', () => show
 $('#logoutBtn').addEventListener('click', logout);
 $('#forgetBtn').addEventListener('click', () => { logout(); notify(t('forgotNotice')); });
 
+/* Projects Home & New Project modal */
+$('#projectSearch')?.addEventListener('input', renderFilteredProjects);
+$$('#projectFilter .fchip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    $$('#projectFilter .fchip').forEach((c) => c.classList.remove('is-active'));
+    chip.classList.add('is-active');
+    app.projectFilter = chip.dataset.filter || 'all';
+    renderFilteredProjects();
+  });
+});
+
+$('#newProjectBtn')?.addEventListener('click', () => {
+  $('#npNameInput').value = '';
+  $('#newProjectOverlay').hidden = false;
+  setTimeout(() => $('#npNameInput').focus(), 100);
+});
+$('#appsEmptyNewBtn')?.addEventListener('click', () => $('#newProjectBtn')?.click());
+$('#wsQuickPreviewBtn')?.addEventListener('click', openMobilePreview);
+$('#previewCloseBtn')?.addEventListener('click', closeMobilePreview);
+$('#previewBackdrop')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeMobilePreview();
+});
+$$('.pmode-btn').forEach((btn) => btn.addEventListener('click', () => setPreviewMode(btn.dataset.pmode)));
+$('#npCloseBtn')?.addEventListener('click', () => { $('#newProjectOverlay').hidden = true; });
+$('#newProjectOverlay')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) $('#newProjectOverlay').hidden = true;
+});
+
+$('#newProjectForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const rawName = $('#npNameInput').value.trim() || 'My App';
+  const source = $('#newProjectForm').querySelector('input[name="npSource"]:checked')?.value || 'website';
+  const pkg = suggestPackageName(rawName);
+  const draft = {
+    id: makeProjectSlug(`${rawName}-${Date.now().toString(36).slice(-4)}`),
+    appName: rawName.slice(0, 40),
+    packageName: pkg,
+    versionName: '1.0.0',
+    versionCode: 1,
+    minSdk: 24,
+    source,
+    repoConfigMode: 'custom',
+    url: '',
+    html: source === 'html' ? HTML_STARTER_TEMPLATES.bio : '',
+    outputFormat: 'apk',
+    permissions: { ...DEFAULT_PERMISSIONS },
+    themeColor: '#2563eb',
+    splashEnabled: true,
+    splashBgColor: '#2563eb',
+    pullToRefresh: true,
+    fullscreen: false,
+    pinchZoom: true,
+    exitConfirm: true,
+    cleanUserAgent: false,
+    r8Shrink: false,
+    orientation: 'auto',
+    externalLinks: 'in_app',
+    bridgeEnabled: true,
+    appLock: 'none',
+    bottomNav: [],
+    iconBgColor: '#2563eb',
+    iconPadding: 10,
+    iconShape: 'squircle',
+    isDraft: true,
+    updatedAt: new Date().toISOString(),
+  };
+  $('#newProjectOverlay').hidden = true;
+  await persistDraftToRepo(draft);
+  openProjectWorkspace(draft, 'source');
+});
+
+/* Workspace navigation & actions */
+$('#backToProjectsBtn')?.addEventListener('click', () => showProjectsHome(true));
+$('#wsCloneBtn')?.addEventListener('click', () => {
+  if (app.activeProject) duplicateProject(snapshotFormAsDraft(app.activeProject));
+});
+$$('.ws-subtab').forEach((btn) => btn.addEventListener('click', () => showWorkspaceSubtab(btn.dataset.ws)));
+
+$('#repoSyncRebuildBtn')?.addEventListener('click', () => {
+  if (!app.activeProject) return;
+  const nextCode = (Number(app.activeProject.versionCode) || 1) + 1;
+  $('#versionCode').value = String(nextCode);
+  $('#versionName').value = bumpVersionName($('#versionName').value);
+  $('#repoSyncBanner').hidden = true;
+  $('#buildSubmit').click();
+});
+
+$$('[data-tpl]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.tpl;
+    if (HTML_STARTER_TEMPLATES[key]) {
+      $('#htmlInput').value = HTML_STARTER_TEMPLATES[key];
+      updatePhonePreview();
+    }
+  });
+});
+
+$('#addNavTabBtn')?.addEventListener('click', () => addBottomNavRow());
+
 $$('#buildForm input[name="source"]').forEach((r) => r.addEventListener('change', syncSource));
+$$('#buildForm input[name="repoConfigMode"]').forEach((r) => r.addEventListener('change', syncRepoConfigMode));
 $$('#buildForm input[name="signingMode"]').forEach((r) => r.addEventListener('change', syncSigning));
 $('#cancelUpdateBtn').addEventListener('click', clearUpdateMode);
+
+$('#iconInput')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    app.loadedIconImg = await loadIconBitmapFromFile(file);
+    refreshIconPreviews();
+  } catch (err) {
+    notify(errorText(err), true);
+  }
+});
+
+['#appName', '#urlInput', '#htmlInput', '#themeColor', '#splashBgColor', '#splashBox', '#iconBgColor', '#iconPadding', '#iconShape']
+  .forEach((sel) => $(sel)?.addEventListener('input', updatePhonePreview));
 
 $('#repoSelect').addEventListener('change', (e) => {
   if (e.target.value) $('#repoUrlInput').value = '';
@@ -1420,10 +2312,33 @@ $('#appName').addEventListener('input', () => {
   }
 });
 
+$('#saveDraftBtn')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  setBusy(btn, true);
+  try {
+    const draft = snapshotFormAsDraft(app.activeProject);
+    draft.isDraft = app.activeProject?.isDraft ?? true;
+    await persistDraftToRepo(draft);
+    app.activeProject = draft;
+    $('#wsProjectTitle').textContent = draft.appName || draft.packageName || 'Project';
+    notify(t('draftSaved'));
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
+$('#buildForm').addEventListener('input', (e) => {
+  e.target?.classList?.remove('field-invalid');
+});
+$('#buildForm').addEventListener('change', (e) => {
+  e.target?.classList?.remove('field-invalid');
+});
+
 $('#buildForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('#buildError');
   err.textContent = '';
+  $$('.field-invalid').forEach((el) => el.classList.remove('field-invalid'));
   const btn = $('#buildSubmit');
   setBusy(btn, true);
   try {
@@ -1432,52 +2347,149 @@ $('#buildForm').addEventListener('submit', async (e) => {
     const { id, runLabel } = await startBuild(v);
     await new Promise((r) => setTimeout(r, 260));
     hidePushModal();
-    e.target.reset();
     clearUpdateMode();
-    delete $('#packageName').dataset.touched;
-    $('#versionName').value = '1.0.0';
-    $('#versionCode').value = '1';
-    $('#themeColor').value = '#2563eb';
-    $('#pullRefreshBox').checked = true;
-    e.target.querySelector('input[name="permInternet"]').checked = true;
-    syncSource();
-    syncSigning();
     notify(t('buildStarted'));
-    showPanel('history');
+    showWorkspaceSubtab('kit');
+    await refreshHistory();
     watchBuild(id, runLabel);
   } catch (error) {
     hidePushModal();
     const msg = errorText(error);
     err.textContent = msg;
     notify(msg, true);
-    err.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (error instanceof FieldValidationError && error.fieldSelector) {
+      const targetEl = $(error.fieldSelector);
+      const pane = targetEl?.closest('.ws-step-pane');
+      if (pane?.dataset?.wspane) showWorkspaceSubtab(pane.dataset.wspane);
+      if (targetEl) {
+        targetEl.classList.add('field-invalid');
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => targetEl.focus?.(), 160);
+      }
+    } else {
+      err.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   } finally {
     hidePushModal();
     setBusy(btn, false);
   }
 });
 
+/* Play Store Kit & Developer Verification Files */
+$('#featureTaglineInput')?.addEventListener('input', () => refreshStoreKitTools());
+$('#privacyEmailInput')?.addEventListener('input', () => refreshStoreKitTools());
+$('#devSha256Input')?.addEventListener('input', () => refreshStoreKitTools());
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$('#kitExportIconBtn')?.addEventListener('click', async () => {
+  const { bytes } = await renderAdaptiveIconPngBytes(512);
+  downloadBlob(new Blob([bytes], { type: 'image/png' }), `${safePkgSlug($('#packageName').value || 'app')}-icon-512.png`);
+});
+
+$('#kitExportFeatureBtn')?.addEventListener('click', async () => {
+  await refreshStoreKitTools();
+  const fc = $('#featureCanvas');
+  const blob = await new Promise((r) => fc.toBlob(r, 'image/png'));
+  if (blob) downloadBlob(blob, `${safePkgSlug($('#packageName').value || 'app')}-feature-1024x500.png`);
+});
+
+$('#copyPolicyMdBtn')?.addEventListener('click', async () => {
+  const proj = snapshotFormAsDraft(app.activeProject);
+  const { md } = generatePrivacyPolicy({
+    appName: proj.appName,
+    packageName: proj.packageName,
+    contactEmail: $('#privacyEmailInput')?.value?.trim() || 'support@example.com',
+    permissions: proj.permissions,
+    admobAppId: proj.admobAppId,
+    hasFirebase: Boolean(app.activeProject?.hasFirebase),
+  });
+  if (await copyText(md)) notify(t('ksCopied'));
+});
+
+$('#copyPolicyHtmlBtn')?.addEventListener('click', async () => {
+  const proj = snapshotFormAsDraft(app.activeProject);
+  const { html } = generatePrivacyPolicy({
+    appName: proj.appName,
+    packageName: proj.packageName,
+    contactEmail: $('#privacyEmailInput')?.value?.trim() || 'support@example.com',
+    permissions: proj.permissions,
+    admobAppId: proj.admobAppId,
+    hasFirebase: Boolean(app.activeProject?.hasFirebase),
+  });
+  if (await copyText(html)) notify(t('ksCopied'));
+});
+
+$('#downloadPolicyBtn')?.addEventListener('click', () => {
+  const proj = snapshotFormAsDraft(app.activeProject);
+  const { html } = generatePrivacyPolicy({
+    appName: proj.appName,
+    packageName: proj.packageName,
+    contactEmail: $('#privacyEmailInput')?.value?.trim() || 'support@example.com',
+    permissions: proj.permissions,
+    admobAppId: proj.admobAppId,
+    hasFirebase: Boolean(app.activeProject?.hasFirebase),
+  });
+  downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), 'privacy-policy.html');
+});
+
+$('#copyAssetLinksBtn')?.addEventListener('click', async () => {
+  const val = $('#assetLinksOutput')?.value || '';
+  if (val && await copyText(val)) notify(t('ksCopied'));
+});
+$('#dlAssetLinksBtn')?.addEventListener('click', () => {
+  const val = $('#assetLinksOutput')?.value || '';
+  if (val) downloadBlob(new Blob([val], { type: 'application/json;charset=utf-8' }), 'assetlinks.json');
+});
+$('#copyAppAdsBtn')?.addEventListener('click', async () => {
+  const val = $('#appAdsOutput')?.value || '';
+  if (val && await copyText(val)) notify(t('ksCopied'));
+});
+$('#dlAppAdsBtn')?.addEventListener('click', () => {
+  const val = $('#appAdsOutput')?.value || '';
+  if (val) downloadBlob(new Blob([val], { type: 'text/plain;charset=utf-8' }), 'app-ads.txt');
+});
+
+$('#wsKeystoreBtn')?.addEventListener('click', () => {
+  if (app.activeProject) openKeystoreModal(app.activeProject);
+});
+$('#wsRenamePkgBtn')?.addEventListener('click', () => {
+  if (app.activeProject) enterRepackageMode(app.activeProject);
+});
+
 $('#refreshApps').addEventListener('click', () => refreshApps().catch((e) => notify(errorText(e), true)));
 $('#refreshHistory').addEventListener('click', () => refreshHistory().catch((e) => notify(errorText(e), true)));
+
+/* QR & Keystore modals */
+$('#qrCloseBtn')?.addEventListener('click', closeQrModal);
+$('#qrOverlay')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeQrModal();
+});
 
 $('#ksCloseBtn')?.addEventListener('click', closeKeystoreModal);
 $('#keystoreOverlay')?.addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeKeystoreModal();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('#keystoreOverlay')?.hidden) closeKeystoreModal();
+  if (e.key === 'Escape') {
+    if (!$('#keystoreOverlay')?.hidden) closeKeystoreModal();
+    if (!$('#qrOverlay')?.hidden) closeQrModal();
+    if (!$('#newProjectOverlay')?.hidden) $('#newProjectOverlay').hidden = true;
+    closeMobilePreview();
+  }
 });
 $('#ksDownloadBtn')?.addEventListener('click', () => {
   if (!app.activeKeystore?.bytes) return;
-  const blob = new Blob([app.activeKeystore.bytes], { type: 'application/octet-stream' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${app.activeKeystore.safePkg}.jks`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([app.activeKeystore.bytes], { type: 'application/octet-stream' }), `${app.activeKeystore.safePkg}.jks`);
 });
 $$('[data-ks-toggle]').forEach((btn) => {
   btn.addEventListener('click', () => {

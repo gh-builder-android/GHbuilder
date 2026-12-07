@@ -10,11 +10,10 @@
     "build": "npm run check",
     "lint": "node --check server.js && npm run check",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check js/app.js && node --check js/github.js && node --check js/android.js && node --check js/validate.js && node --check js/i18n.js"
+    "check": "node --check js/app.js && node --check js/github.js && node --check js/android.js && node --check js/validate.js && node --check js/i18n.js && node --check js/studio-kit.js"
   },
   "license": "MIT",
   "dependencies": {
     "express": "^5.3.0"
   }
 }
-

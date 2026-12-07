@@ -5,6 +5,7 @@ export const LIMITS = Object.freeze({
 });
 
 export const ALLOWED_MIN_SDK = Object.freeze([21, 23, 24, 26, 28, 30, 33, 34]);
+export const ALLOWED_ORIENTATIONS = Object.freeze(['auto', 'portrait', 'landscape']);
 
 export const DEFAULT_PERMISSIONS = Object.freeze({
   internet: true,
@@ -26,6 +27,8 @@ const JAVA_KEYWORDS = new Set([
 
 export const VERSION_RE = /^\d{1,3}(\.\d{1,3}){0,2}$/;
 export const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+export const ADMOB_APP_RE = /^ca-app-pub-\d{16}~\d{10}$/;
+export const ADMOB_UNIT_RE = /^ca-app-pub-\d{16}\/\d{10}$/;
 const PKG_SEGMENT = /^[a-z][a-z0-9_]*$/;
 
 export function isValidPackageName(name) {
@@ -43,6 +46,21 @@ export function normalizeVersionCode(raw) {
 export function normalizeHexColor(raw, fallback = '#2563eb') {
   const s = String(raw || '').trim();
   return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback;
+}
+
+export function normalizeOrientation(raw) {
+  const s = String(raw || 'auto').trim().toLowerCase();
+  return ALLOWED_ORIENTATIONS.includes(s) ? s : 'auto';
+}
+
+export function makeProjectSlug(raw) {
+  return (
+    String(raw || 'project')
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'project'
+  );
 }
 
 export function makeRunLabel(packageName, versionCode, buildId) {
@@ -106,6 +124,36 @@ export function isValidWebsiteUrl(raw) {
   } catch {
     return false;
   }
+}
+
+export function normalizeDeepLinkScheme(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  return /^[a-z][a-z0-9+.-]{1,30}$/.test(s) ? s : '';
+}
+
+export function normalizeDeepLinkHost(raw) {
+  const s = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '');
+  if (!s) return '';
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
+}
+
+export function normalizeBottomTabs(tabs) {
+  if (!Array.isArray(tabs)) return [];
+  const out = [];
+  for (const item of tabs) {
+    if (!item || typeof item !== 'object') continue;
+    const label = String(item.label || '').trim().slice(0, 20);
+    const url = String(item.url || '').trim().slice(0, 512);
+    const icon = ['home', 'search', 'cart', 'user', 'news', 'star'].includes(item.icon) ? item.icon : 'home';
+    if (label && url) out.push({ label, url, icon });
+    if (out.length >= 5) break;
+  }
+  return out;
 }
 
 /** Repo-র ভেতরের path নিরাপদ কি না। অবৈধ হলে null। */

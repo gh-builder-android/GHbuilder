@@ -20,4 +20,3 @@ User-agent: ClaudeBot
 Allow: /
 
 Sitemap: https://gh-builder-android.github.io/GHbuilder/sitemap.xml
-

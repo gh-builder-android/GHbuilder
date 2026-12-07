@@ -1,5 +1,4 @@
 # GHbuilder — এই ফাইলটি প্যানেল আপনার private repo-তে নিজে থেকে বসায়। হাতে বদলাবেন না।
-
 name: build-apk
 run-name: ${{ inputs.run_label || inputs.build_id }}
 
@@ -136,7 +135,7 @@ jobs:
               exit 0
             fi
             cp -a "$BUILD_DIR"/. "$WORK_ROOT"/
-            rm -rf "$WORK_ROOT/.ghbuilder-sign" "$WORK_ROOT/.ghbuilder-meta.json"
+            rm -rf "$WORK_ROOT/.ghbuilder-sign" "$WORK_ROOT/.ghbuilder-firebase" "$WORK_ROOT/.ghbuilder-meta.json"
           fi
 
           DETECT_INFO=$(python3 - "$WORK_ROOT" << 'PYEOF'
@@ -467,6 +466,7 @@ jobs:
           pkg = "default_app"
           out_fmt = "apk"
           force_pkg = ""
+          use_repo_cfg = "no"
           if os.path.isfile(meta_file):
             try:
               data = json.load(open(meta_file, 'r', encoding='utf-8'))
@@ -474,11 +474,14 @@ jobs:
                 pkg = data['packageName']
               if data.get('outputFormat') in ('apk', 'aab', 'both'):
                 out_fmt = data['outputFormat']
-              if data.get('forcePackageName'):
+              if data.get('useRepoConfig'):
+                use_repo_cfg = "yes"
+              if data.get('forcePackageName') and use_repo_cfg != "yes":
                 force_pkg = str(data['forcePackageName'])
               if isinstance(data.get('profile'), dict):
-                safe = re.sub(r'[^A-Za-z0-9._-]+', '_', pkg) or 'default_app'
-                open(os.path.join(persist_dir, 'apps', f'{safe}.json'), 'w', encoding='utf-8').write(
+                slug_raw = str(data.get('profileSlug') or data['profile'].get('id') or pkg)
+                safe_slug = re.sub(r'[^A-Za-z0-9._-]+', '-', slug_raw).strip('-') or 'default_app'
+                open(os.path.join(persist_dir, 'apps', f'{safe_slug}.json'), 'w', encoding='utf-8').write(
                   json.dumps(data['profile'], ensure_ascii=False, indent=2)
                 )
             except Exception:
@@ -487,6 +490,7 @@ jobs:
           if env_path:
             with open(env_path, 'a', encoding='utf-8') as ef:
               ef.write(f"OUTPUT_FORMAT={out_fmt}\n")
+              ef.write(f"USE_REPO_CONFIG={use_repo_cfg}\n")
               if force_pkg:
                 ef.write(f"FORCE_PKG={force_pkg}\n")
           print(re.sub(r'[^A-Za-z0-9._-]+', '_', pkg) or 'default_app')
@@ -497,11 +501,13 @@ jobs:
           SAVED_JKS=".ghbuilder/keys/$SAFE_PKG.jks"
           SAVED_CREDS=".ghbuilder/keys/$SAFE_PKG.json"
           USED_KEY="no"
+          CREDS_FOR_FP=""
 
           if [ -f "$SIGN_DIR/release.jks" ] && [ -f "$SIGN_DIR/creds.json" ]; then
             cp "$SIGN_DIR/release.jks" "$KEY_FILE"
             cp "$SIGN_DIR/release.jks" "$PERSIST_DIR/keys/$SAFE_PKG.jks"
             cp "$SIGN_DIR/creds.json" "$PERSIST_DIR/keys/$SAFE_PKG.json"
+            CREDS_FOR_FP="$PERSIST_DIR/keys/$SAFE_PKG.json"
             python3 - "$SIGN_DIR/creds.json" "$KEY_FILE" << 'PYEOF' >> "$GITHUB_ENV"
           import json, sys
           c = json.load(open(sys.argv[1], 'r', encoding='utf-8'))
@@ -517,6 +523,8 @@ jobs:
             USED_KEY="yes"
           elif [ -f "$SAVED_JKS" ] && [ -f "$SAVED_CREDS" ]; then
             cp "$SAVED_JKS" "$KEY_FILE"
+            cp "$SAVED_CREDS" "$PERSIST_DIR/keys/$SAFE_PKG.json"
+            CREDS_FOR_FP="$PERSIST_DIR/keys/$SAFE_PKG.json"
             python3 - "$SAVED_CREDS" "$KEY_FILE" << 'PYEOF' >> "$GITHUB_ENV"
           import json, sys
           c = json.load(open(sys.argv[1], 'r', encoding='utf-8'))
@@ -558,6 +566,7 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=$SAFE_PKG,O=GHbuilder,C=US"
             cp "$KEY_FILE" "$PERSIST_DIR/keys/$SAFE_PKG.jks"
+            CREDS_FOR_FP="$PERSIST_DIR/keys/$SAFE_PKG.json"
             {
               echo "KS_PATH=$KEY_FILE"
               echo "KS_PASS=$CREDS_JSON"
@@ -566,6 +575,37 @@ jobs:
               echo "HAS_KS=yes"
             } >> "$GITHUB_ENV"
             USED_KEY="yes"
+          fi
+
+          if [ -f "$KEY_FILE" ] && [ -n "$CREDS_FOR_FP" ] && [ -f "$CREDS_FOR_FP" ]; then
+            python3 - "$KEY_FILE" "$CREDS_FOR_FP" << 'PYEOF'
+          import json, re, subprocess, sys
+          kf, cf = sys.argv[1], sys.argv[2]
+          try:
+            c = json.load(open(cf, 'r', encoding='utf-8'))
+            sp = str(c.get('storePassword', ''))
+            al = str(c.get('keyAlias', ''))
+            args = ['keytool', '-list', '-v', '-keystore', kf, '-storepass', sp]
+            if al:
+              args += ['-alias', al]
+            out = subprocess.check_output(args, stderr=subprocess.STDOUT, text=True)
+            m1 = re.search(r'SHA1:\s*([0-9A-Fa-f:]+)', out)
+            m2 = re.search(r'SHA256:\s*([0-9A-Fa-f:]+)', out)
+            if m1: c['sha1'] = m1.group(1).upper()
+            if m2: c['sha256'] = m2.group(1).upper()
+            open(cf, 'w', encoding='utf-8').write(json.dumps(c, ensure_ascii=False))
+          except Exception as exc:
+            print(f"Fingerprint inspect skipped: {exc}")
+          PYEOF
+          fi
+
+          FB_JSON="$BUILD_DIR/.ghbuilder-firebase/google-services.json"
+          if [ -f "$FB_JSON" ] && [ "${{ steps.detect.outputs.mode }}" != "webview" ]; then
+            if [ -d "${{ steps.detect.outputs.target_dir }}/app" ] && [ ! -f "${{ steps.detect.outputs.target_dir }}/app/google-services.json" ]; then
+              cp "$FB_JSON" "${{ steps.detect.outputs.target_dir }}/app/google-services.json"
+            elif [ -d "${{ steps.detect.outputs.target_dir }}/android/app" ] && [ ! -f "${{ steps.detect.outputs.target_dir }}/android/app/google-services.json" ]; then
+              cp "$FB_JSON" "${{ steps.detect.outputs.target_dir }}/android/app/google-services.json"
+            fi
           fi
           echo "Signing prepared: $USED_KEY (pkg=$SAFE_PKG)"
 
@@ -901,6 +941,13 @@ jobs:
               fi
               ASSETS+=("$OUT_AAB")
             fi
+          fi
+
+          MAP_FILE=$(find_artifact "mapping.txt")
+          if [ -n "$MAP_FILE" ] && [ -f "$MAP_FILE" ]; then
+            OUT_MAP="$RUNNER_TEMP/mapping-$BUILD_ID.txt"
+            cp "$MAP_FILE" "$OUT_MAP"
+            ASSETS+=("$OUT_MAP")
           fi
 
           if [ "${#ASSETS[@]}" -eq 0 ]; then

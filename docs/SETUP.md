@@ -1,6 +1,5 @@
 # GHbuilder Setup & User Guide
 
-
 **GHbuilder** is an open-source, zero-server web studio that turns any Website URL, HTML code, ZIP archive, or GitHub repository into a **release-signed Android APK** directly inside your own private GitHub repository using **GitHub Actions**.
 
 - **Official Repository:** https://github.com/gh-builder-android/GHbuilder
