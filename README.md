@@ -10,6 +10,7 @@ Turn any **website, HTML code, ZIP archive, or GitHub repository** into a **rele
 - **Build Time:** about 5 to 10 minutes per APK on GitHub Actions
 - **Languages:** 20 languages, including English (default), Bengali (বাংলা), Spanish, Chinese, Hindi, and Arabic, with RTL support
 
+
 ---
 
 ## What Can GHbuilder Do?
