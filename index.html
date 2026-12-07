@@ -61,8 +61,8 @@
   }
   </script>
 
-  <link rel="stylesheet" href="css/styles.css?v=10" />
-  <script type="module" src="js/app.js?v=10"></script>
+  <link rel="stylesheet" href="css/styles.css?v=13" />
+  <script type="module" src="js/app.js?v=13"></script>
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skipLink">Skip to content</a>
@@ -141,34 +141,178 @@
     <section id="loginScreen" class="login-grid" aria-labelledby="loginTitle" hidden>
       <div class="login-hero">
         <div class="hero-top stagger-item stagger-1">
-          <p class="eyebrow" data-i18n="heroEyebrow">Open-Source Cloud APK Studio</p>
-          <h1 id="loginTitle" class="hero-title" data-i18n="heroHeadline">Turn any Website, ZIP, or GitHub Repo into a Signed Android APK</h1>
-          <p class="hero-sub" data-i18n="heroSub">Zero servers, zero file-size limits, and zero manual setup. Everything compiles privately inside your own GitHub repository in 5–10 minutes.</p>
+          <p class="eyebrow" data-i18n="heroEyebrow">Open-Source · Zero-Server Cloud APK Studio</p>
+          <h1 id="loginTitle" class="hero-title" data-i18n="heroHeadline">Turn any Website, ZIP, or GitHub Repo into a Play-Ready Android APK</h1>
+          <p class="hero-sub" data-i18n="heroSub">No hidden servers, no upload limits, and no subscriptions. Your browser compiles directly inside your own private GitHub repository with persistent release signing.</p>
+        </div>
+
+        <!-- Interactive Live Showcase: Build Flow & Web-to-App Morph (English product showcase) -->
+        <div id="heroPipeline" class="card hero-pipeline stagger-item stagger-2" aria-labelledby="pipelineHeading">
+          <div class="pipe-header">
+            <div class="pipe-header-copy">
+              <h2 id="pipelineHeading" class="pipe-title">Website &amp; Code to Android App</h2>
+              <p class="pipe-sub">Automated cloud pipeline from source to release-signed APK</p>
+            </div>
+            <div class="pipe-view-tabs" role="tablist" aria-label="Animation view">
+              <button type="button" class="pipe-view-btn is-active" role="tab" aria-selected="true" data-pipeview="flow">Build Flow</button>
+              <button type="button" class="pipe-view-btn" role="tab" aria-selected="false" data-pipeview="morph">Web → App</button>
+            </div>
+          </div>
+
+          <div id="pipeViewFlow" class="pipe-view-panel">
+            <div class="pipe-switcher" role="group" aria-label="Source type">
+              <button type="button" class="pipe-src-btn is-active" data-pipe="zip">ZIP Archive</button>
+              <button type="button" class="pipe-src-btn" data-pipe="website">Website URL</button>
+              <button type="button" class="pipe-src-btn" data-pipe="html">HTML App</button>
+              <button type="button" class="pipe-src-btn" data-pipe="github">GitHub Repo</button>
+            </div>
+
+            <div class="pipe-stage-grid" data-active-pipe="zip">
+              <div class="pipe-node pipe-source pipe-seq-1">
+                <div class="pipe-icon-box pipe-icon-source" aria-hidden="true">
+                  <svg class="pipe-svg-zip" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <path d="M14 2v6h6"/>
+                    <path d="M10 12h2M10 15h2M10 18h2"/>
+                  </svg>
+                  <svg class="pipe-svg-web" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"/>
+                    <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>
+                  </svg>
+                  <svg class="pipe-svg-html" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m8 8-4 4 4 4"/>
+                    <path d="m16 8 4 4-4 4"/>
+                    <path d="m13 6-2 12"/>
+                  </svg>
+                  <svg class="pipe-svg-git" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="6" cy="6" r="2.5"/>
+                    <circle cx="18" cy="8" r="2.5"/>
+                    <circle cx="6" cy="18" r="2.5"/>
+                    <path d="M6 8.5v7M8.5 6.5c4 0 7 1.5 9.5 1.5"/>
+                  </svg>
+                </div>
+                <div class="pipe-node-copy">
+                  <strong id="pipeSourceName" class="mono-text">my-webapp.zip</strong>
+                  <span id="pipeSourceSub">Web / Android ZIP</span>
+                </div>
+              </div>
+
+              <div class="pipe-beam" aria-hidden="true">
+                <span class="pipe-beam-pulse"></span>
+              </div>
+
+              <div class="pipe-node pipe-engine pipe-seq-2">
+                <div class="pipe-icon-box pipe-icon-engine" aria-hidden="true">
+                  <svg class="pipe-gear" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.03 1.4 1.15H21a2 2 0 0 1 0 4h-.09c-.63.12-1.14.55-1.51 1.85Z"/>
+                  </svg>
+                </div>
+                <div class="pipe-node-copy">
+                  <strong>Cloud Build</strong>
+                  <span id="pipeEngineStage" class="pipe-stage-label">GitHub Actions</span>
+                </div>
+              </div>
+
+              <div class="pipe-beam pipe-beam-2" aria-hidden="true">
+                <span class="pipe-beam-pulse"></span>
+              </div>
+
+              <div class="pipe-node pipe-output pipe-seq-3">
+                <div class="pipe-icon-box pipe-icon-output" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="6" y="2" width="12" height="20" rx="2.5"/>
+                    <path d="M11 18h2"/>
+                  </svg>
+                </div>
+                <div class="pipe-node-copy">
+                  <strong id="pipeOutputName">Signed APK</strong>
+                  <span id="pipeOutputSub">Play-Ready Release</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pipe-progress-block">
+              <div class="pipe-progress-track" aria-hidden="true"><span class="pipe-progress-fill"></span></div>
+              <div class="pipe-progress-meta">
+                <span>Processing · Compiling &amp; Signing</span>
+                <span>Completed</span>
+              </div>
+            </div>
+
+            <div class="pipe-result-banner">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+              <span>APK ready to install &amp; publish on Google Play</span>
+            </div>
+          </div>
+
+          <div id="pipeViewMorph" class="pipe-view-panel morph-panel" hidden>
+            <div class="morph-stage" aria-label="Animated website to signed Android app preview">
+              <div class="morph-browser">
+                <div class="morph-bar">
+                  <i></i><i></i><i></i>
+                  <div class="morph-url">
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="5" y="11" width="14" height="10" rx="2"/>
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                    </svg>
+                    <span>yourwebsite.com</span>
+                  </div>
+                </div>
+                <div class="morph-content">
+                  <div class="morph-line"></div>
+                  <div class="morph-line is-short"></div>
+                  <div class="morph-line is-accent"></div>
+                  <div class="morph-block"></div>
+                </div>
+              </div>
+
+              <span class="morph-arrow-static" aria-hidden="true">→</span>
+
+              <div class="morph-app">
+                <div class="morph-app-squircle">
+                  <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="6" y="2" width="12" height="20" rx="2.5"/>
+                    <path d="M11 18h2"/>
+                  </svg>
+                </div>
+                <span class="morph-app-caption">Signed Android APK</span>
+              </div>
+            </div>
+
+            <div class="morph-status-row">
+              <span>From single URL</span>
+              <span aria-hidden="true">·</span>
+              <strong>Signed APK &amp; Play Bundle</strong>
+            </div>
+          </div>
         </div>
 
         <!-- কীভাবে কাজ করে: ৩ ধাপের সহজ গাইড -->
         <div class="howto-card card stagger-item stagger-2" aria-labelledby="howtoHeading">
-          <h2 id="howtoHeading" class="howto-title" data-i18n="howItWorksTitle">How It Works — 3 Simple Steps</h2>
+          <h2 id="howtoHeading" class="howto-title" data-i18n="howItWorksTitle">From Source to Signed APK in 3 Transparent Steps</h2>
           <div class="howto-steps">
             <div class="howto-step">
               <span class="howto-num" aria-hidden="true">01</span>
               <div class="howto-copy">
-                <strong data-i18n="step1Title">1. Connect GitHub Token</strong>
-                <p class="hint" data-i18n="step1Desc">Generate a Classic Token with one tap — your private ghbuilder-studio repo sets itself up automatically.</p>
+                <strong data-i18n="step1Title">1. Connect Your Private Token</strong>
+                <p class="hint" data-i18n="step1Desc">Create a Classic Token on GitHub (scopes pre-filled). Your browser sets up a private ghbuilder-studio repo automatically.</p>
               </div>
             </div>
             <div class="howto-step">
               <span class="howto-num" aria-hidden="true">02</span>
               <div class="howto-copy">
-                <strong data-i18n="step2Title">2. Pick Source &amp; Customize</strong>
-                <p class="hint" data-i18n="step2Desc">Add a website URL, HTML, ZIP, or GitHub repo, then customize icons, splash screen, navigation, and permissions.</p>
+                <strong data-i18n="step2Title">2. Design &amp; Configure Visually</strong>
+                <p class="hint" data-i18n="step2Desc">Drop a ZIP, website URL, HTML, or repo — customize adaptive icons, splash screen, permissions, and bottom navigation.</p>
               </div>
             </div>
             <div class="howto-step">
               <span class="howto-num" aria-hidden="true">03</span>
               <div class="howto-copy">
-                <strong data-i18n="step3Title">3. Build Signed APK / AAB</strong>
-                <p class="hint" data-i18n="step3Desc">GitHub Actions compiles your signed release in 5–10 minutes with QR install and Play Store asset tools.</p>
+                <strong data-i18n="step3Title">3. Receive Signed APK &amp; AAB</strong>
+                <p class="hint" data-i18n="step3Desc">GitHub Actions builds your release in 5–10 minutes with QR phone install, Keystore backup, and Play Store assets.</p>
               </div>
             </div>
           </div>
@@ -178,44 +322,82 @@
           <div class="hero-item">
             <span class="hero-num" aria-hidden="true">01</span>
             <div>
-              <strong data-i18n="feat1Title">Auto Private Workspace</strong>
-              <p class="hint" data-i18n="feat1Desc">Connect your Classic Token once — GHbuilder automatically creates your private ghbuilder-studio repository.</p>
+              <strong data-i18n="feat1Title">Zero-Server Privacy Guarantee</strong>
+              <p class="hint" data-i18n="feat1Desc">Your token talks directly from your browser to api.github.com. Nothing is stored on any external server.</p>
             </div>
           </div>
           <div class="hero-item">
             <span class="hero-num" aria-hidden="true">02</span>
             <div>
-              <strong data-i18n="feat2Title">Unlimited Sources &amp; Auto-Detection</strong>
-              <p class="hint" data-i18n="feat2Desc">Builds Websites, HTML, huge chunked ZIPs, and any Native Android, Flutter, Capacitor, or Web GitHub repo.</p>
+              <strong data-i18n="feat2Title">Websites, Chunked ZIPs &amp; Native Repos</strong>
+              <p class="hint" data-i18n="feat2Desc">Automatically handles WebView apps, HTML, large chunked ZIPs, Flutter, Capacitor, and Android Gradle projects.</p>
             </div>
           </div>
           <div class="hero-item">
             <span class="hero-num" aria-hidden="true">03</span>
             <div>
-              <strong data-i18n="feat3Title">Persistent Release Signing</strong>
-              <p class="hint" data-i18n="feat3Desc">Saves a unique release keystore per package in .ghbuilder/keys/ so v2, v3 updates install smoothly.</p>
+              <strong data-i18n="feat3Title">Persistent Release Signing Keys</strong>
+              <p class="hint" data-i18n="feat3Desc">Saves a dedicated .jks keystore per package inside .ghbuilder/keys/ so every v2, v3 update installs smoothly.</p>
             </div>
           </div>
         </div>
       </div>
 
       <div class="card auth-card stagger-item stagger-2">
-        <h2 class="auth-heading" data-i18n="loginCardTitle">Connect Your GitHub Account</h2>
-        <p class="card-lead" data-i18n="loginLead">Turn any website, HTML, ZIP, or GitHub repo into a signed Android APK using your own GitHub account.</p>
+        <h2 class="auth-heading" data-i18n="loginCardTitle">Sign In Securely with GitHub Token</h2>
+        <p class="card-lead" data-i18n="loginLead">Your Personal Access Token stays strictly in your browser and connects directly to official GitHub APIs — zero third-party servers ever touch your token or code.</p>
+
+        <!-- টোকেন নিরাপত্তা ও বিশ্বাসের নিশ্চয়তা -->
+        <div class="trust-grid" aria-label="Security guarantees">
+          <div class="trust-row">
+            <span class="trust-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </span>
+            <div>
+              <strong data-i18n="trustBrowserTitle">100% Browser-Direct</strong>
+              <span class="hint" data-i18n="trustBrowserDesc">Zero backend database. Requests go straight to api.github.com.</span>
+            </div>
+          </div>
+          <div class="trust-row">
+            <span class="trust-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+              </svg>
+            </span>
+            <div>
+              <strong data-i18n="trustPrivateTitle">Private Repo Only</strong>
+              <span class="hint" data-i18n="trustPrivateDesc">Code &amp; APKs stay inside your own private ghbuilder-studio repo.</span>
+            </div>
+          </div>
+          <div class="trust-row">
+            <span class="trust-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>
+              </svg>
+            </span>
+            <div>
+              <strong data-i18n="trustOpenTitle">Open-Source &amp; Revocable</strong>
+              <span class="hint" data-i18n="trustOpenDesc">Inspect the code anytime or revoke your token in 1 click on GitHub.</span>
+            </div>
+          </div>
+        </div>
 
         <ol class="token-steps">
-          <li data-i18n="tokenStep1">Tap "Create GitHub Classic Token" below and click Generate (scopes are pre-selected).</li>
-          <li data-i18n="tokenStep2">Copy the token (starts with ghp_) and paste it into the field below.</li>
-          <li data-i18n="tokenStep3">Tap Connect &amp; Continue — your private Android studio opens immediately.</li>
+          <li data-i18n="tokenStep1">Tap "Create GitHub Classic Token" below and click Generate (only repo + workflow are pre-checked).</li>
+          <li data-i18n="tokenStep2">Copy the token (starts with ghp_) and paste it safely below.</li>
+          <li data-i18n="tokenStep3">Tap Connect &amp; Continue — revoke or delete this token anytime in 1 click on GitHub.</li>
         </ol>
 
         <div class="token-guide">
           <a class="btn btn-outline btn-block" href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=GHbuilder" target="_blank" rel="noopener noreferrer" data-i18n="createTokenBtn">Create GitHub Classic Token</a>
           <div class="perm-explain">
-            <strong data-i18n="tokenPermsTitle">Required GitHub Permissions</strong>
+            <strong data-i18n="tokenPermsTitle">Why only these 2 permissions are requested</strong>
             <ul>
-              <li data-i18n="permRepoWhy">repo — Automatically creates your private build repository (ghbuilder-studio) and saves your APK releases.</li>
-              <li data-i18n="permWorkflowWhy">workflow — Installs and runs GitHub Actions to compile your Android APK securely.</li>
+              <li data-i18n="permRepoWhy">repo — Creates and manages only your private ghbuilder-studio workspace and APK releases.</li>
+              <li data-i18n="permWorkflowWhy">workflow — Runs GitHub Actions inside your own account to compile signed APK &amp; Play Store AAB files.</li>
             </ul>
           </div>
         </div>
@@ -316,7 +498,17 @@
               <button type="button" class="fchip" data-filter="html" data-i18n="srcHtml">HTML</button>
               <button type="button" class="fchip" data-filter="zip" data-i18n="srcZip">ZIP</button>
               <button type="button" class="fchip" data-filter="github" data-i18n="srcGithub">GitHub</button>
+              <button type="button" class="fchip fchip-archive" data-filter="archive" id="archiveFilterChip" data-i18n="filterArchive">Archive</button>
             </div>
+          </div>
+
+          <div id="archiveNoticeBanner" class="archive-banner" role="note" hidden>
+            <svg class="archive-banner-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="21 8 21 21 3 21 3 8"/>
+              <rect x="1" y="3" width="22" height="5"/>
+              <line x1="10" y1="12" x2="14" y2="12"/>
+            </svg>
+            <span data-i18n="archiveBannerNote">Projects stay safely in Archive for 15 days before automatic permanent deletion. Manual deletion is disabled here — you can only restore.</span>
           </div>
 
           <div id="appsSkeleton" class="skeleton-grid" aria-hidden="true" hidden>
@@ -334,8 +526,8 @@
                 <path d="M14 17.5h7M17.5 14v7"/>
               </svg>
             </div>
-            <h3 data-i18n="emptyProjectsTitle">No projects yet</h3>
-            <p class="muted" data-i18n="emptyProjects">No projects yet. Create your first project to build an APK or Play Store bundle.</p>
+            <h3 id="appsEmptyTitle" data-i18n="emptyProjectsTitle">No projects yet</h3>
+            <p id="appsEmptyDesc" class="muted" data-i18n="emptyProjects">No projects yet. Create your first project to build an APK or Play Store bundle.</p>
             <button id="appsEmptyNewBtn" class="btn btn-primary" type="button" data-i18n="newProjectBtn">+ New Project</button>
           </div>
         </div>
@@ -927,6 +1119,33 @@
       </section>
     </section>
   </main>
+
+  <!-- প্রজেক্ট আর্কাইভ / ডিলিট নিশ্চিতকরণ মডাল -->
+  <div id="confirmArchiveOverlay" class="push-overlay" role="dialog" aria-modal="true" aria-labelledby="confirmArchiveTitle" hidden>
+    <div class="push-card ks-card confirm-card">
+      <div class="ks-head">
+        <div class="ks-title-wrap">
+          <span class="ks-badge-ico confirm-badge-warn" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="21 8 21 21 3 21 3 8"/>
+              <rect x="1" y="3" width="22" height="5"/>
+              <line x1="10" y1="12" x2="14" y2="12"/>
+            </svg>
+          </span>
+          <div class="ks-heading">
+            <h2 id="confirmArchiveTitle" class="ks-title" data-i18n="confirmArchiveTitle">Move project to Archive?</h2>
+            <p id="confirmArchiveProjectMeta" class="hint mono-text"></p>
+          </div>
+        </div>
+        <button id="confirmArchiveCloseBtn" class="btn btn-ghost btn-sm ks-close" type="button" aria-label="Close">×</button>
+      </div>
+      <p id="confirmArchiveDesc" class="confirm-desc"></p>
+      <div class="confirm-actions">
+        <button id="confirmArchiveCancelBtn" class="btn" type="button" data-i18n="cancel">Cancel</button>
+        <button id="confirmArchiveBtn" class="btn btn-danger" type="button" data-i18n="confirmArchiveAction">Move to Archive</button>
+      </div>
+    </div>
+  </div>
 
   <!-- নতুন প্রজেক্ট তৈরি শিট/মডাল -->
   <div id="newProjectOverlay" class="push-overlay" role="dialog" aria-modal="true" aria-labelledby="npTitle" hidden>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ghbuilder-shell-v10';
+const CACHE_NAME = 'ghbuilder-shell-v13';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -8,13 +8,13 @@ const SHELL_ASSETS = [
   './pwa-512x512.png',
   './pwa-maskable-512x512.png',
   './apple-touch-icon.png',
-  './css/styles.css?v=10',
-  './js/app.js?v=10',
-  './js/github.js?v=10',
-  './js/android.js?v=10',
-  './js/validate.js?v=10',
-  './js/i18n.js?v=10',
-  './js/studio-kit.js?v=10',
+  './css/styles.css?v=13',
+  './js/app.js?v=13',
+  './js/github.js?v=13',
+  './js/android.js?v=13',
+  './js/validate.js?v=13',
+  './js/i18n.js?v=13',
+  './js/studio-kit.js?v=13',
   './template/build-apk.yml',
 ];
 

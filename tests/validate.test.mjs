@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ARCHIVE_RETENTION_DAYS, ARCHIVE_RETENTION_MS, getArchiveStatus, partitionArchivedItems,
   isPng, isSafeBranch, isValidPackageName, isValidWebsiteUrl, isZip,
   makeRunLabel, normalizeHexColor, normalizeRepoPath, normalizeVersionCode, parseGithubRepoRef,
 } from '../js/validate.js';
@@ -61,3 +62,33 @@ test('png and zip signatures', () => {
   assert.equal(isZip(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0])), true);
   assert.equal(isZip(new Uint8Array([0x00, 0x01, 0x02, 0x03])), false);
 });
+
+test('15-day archive retention status and automatic expiry partitioning', () => {
+  assert.equal(ARCHIVE_RETENTION_DAYS, 15);
+  const start = Date.UTC(2026, 11, 1, 10, 0, 0);
+  const archivedAt = new Date(start).toISOString();
+
+  const day1 = getArchiveStatus(archivedAt, start + 12 * 3600 * 1000);
+  assert.equal(day1.expired, false);
+  assert.equal(day1.daysLeft, 15);
+
+  const day14 = getArchiveStatus(archivedAt, start + 14 * 86400000);
+  assert.equal(day14.expired, false);
+  assert.equal(day14.daysLeft, 1);
+
+  const exactExpiry = getArchiveStatus(archivedAt, start + ARCHIVE_RETENTION_MS);
+  assert.equal(exactExpiry.expired, true);
+  assert.equal(exactExpiry.daysLeft, 0);
+
+  const pastExpiry = getArchiveStatus(archivedAt, start + 16 * 86400000);
+  assert.equal(pastExpiry.expired, true);
+
+  const items = [
+    { id: 'keep-me', archivedAt: new Date(start + 2 * 86400000).toISOString() },
+    { id: 'auto-delete-me', archivedAt },
+  ];
+  const partitioned = partitionArchivedItems(items, start + ARCHIVE_RETENTION_MS);
+  assert.deepEqual(partitioned.active.map((x) => x.id), ['keep-me']);
+  assert.deepEqual(partitioned.expired.map((x) => x.id), ['auto-delete-me']);
+});
+

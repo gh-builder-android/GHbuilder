@@ -189,3 +189,40 @@ export function isZip(bytes) {
     (bytes[2] === 0x07 && bytes[3] === 0x08)
   );
 }
+
+export const ARCHIVE_RETENTION_DAYS = 15;
+export const ARCHIVE_RETENTION_MS = ARCHIVE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export function getArchiveStatus(archivedAt, nowMs = Date.now()) {
+  const startMs = Date.parse(String(archivedAt || ''));
+  if (!Number.isFinite(startMs)) {
+    const expiresMs = nowMs + ARCHIVE_RETENTION_MS;
+    return {
+      expired: false,
+      remainingMs: ARCHIVE_RETENTION_MS,
+      daysLeft: ARCHIVE_RETENTION_DAYS,
+      expiresAt: new Date(expiresMs).toISOString(),
+    };
+  }
+  const expiresMs = startMs + ARCHIVE_RETENTION_MS;
+  const remainingMs = Math.max(0, expiresMs - nowMs);
+  return {
+    expired: remainingMs <= 0,
+    remainingMs,
+    daysLeft: remainingMs <= 0 ? 0 : Math.ceil(remainingMs / 86400000),
+    expiresAt: new Date(expiresMs).toISOString(),
+  };
+}
+
+export function partitionArchivedItems(items, nowMs = Date.now()) {
+  const active = [];
+  const expired = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item || typeof item !== 'object') continue;
+    const status = getArchiveStatus(item.archivedAt, nowMs);
+    if (status.expired) expired.push(item);
+    else active.push(item);
+  }
+  return { active, expired };
+}
+

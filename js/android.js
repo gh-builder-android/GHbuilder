@@ -17,7 +17,7 @@ import {
   normalizeHexColor,
   normalizeOrientation,
   normalizeVersionCode,
-} from './validate.js?v=10';
+} from './validate.js?v=13';
 
 const DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 const ENC = new TextEncoder();
@@ -620,7 +620,7 @@ ${navHelper.addHelper}
                             + ".card{max-width:340px;background:#fff;padding:24px;border-radius:18px;box-shadow:0 8px 28px rgba(15,23,42,.08)}"
                             + "button{padding:12px 24px;border:0;border-radius:10px;background:" + THEME_COLOR + ";color:#fff;font-size:16px;font-weight:600;margin-top:14px;width:100%}</style>"
                             + "</head><body><div class='card'><h2>" + escapeHtml(APP_NAME) + "</h2><p>" + escapeHtml(OFFLINE_MESSAGE) + "</p>"
-                            + "<button onclick=\\"location.href=" + ${javaString(javaString(startLiteral))} + "\\">Retry</button></div></body></html>";
+                            + "<button onclick=\\"location.href=" + ${javaString(xmlEscape(javaString(startLiteral)))} + "\\">Retry</button></div></body></html>";
                     view.loadDataWithBaseURL(null, retry, "text/html", "utf-8", null);
                 }
             }
@@ -916,7 +916,7 @@ ${navHelper.addHelper}
                 Intent i = new Intent(Intent.ACTION_SEND);
                 i.setType("text/plain");
                 if (title != null && !title.isEmpty()) i.putExtra(Intent.EXTRA_SUBJECT, title);
-                String body = (text != null ? text : "") + (url != null && !url.isEmpty() ? "\n" + url : "");
+                String body = (text != null ? text : "") + (url != null && !url.isEmpty() ? "\\n" + url : "");
                 i.putExtra(Intent.EXTRA_TEXT, body.trim());
                 try { startActivity(Intent.createChooser(i, title != null ? title : APP_NAME)); }
                 catch (Exception ignored) { }

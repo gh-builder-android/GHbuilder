@@ -137,3 +137,107 @@ test('r8Shrink enables R8 minify/shrinkResources with proguard rules and cleanUs
   assert.match(activity, /replace\("; wv\)", "\)"\)\.replace\("; wv", ""\)/);
 });
 
+/**
+ * Verify no Java source file has an unclosed string/char literal across lines
+ * or unbalanced braces outside strings/comments.
+ */
+function assertValidJavaLexing(src, label) {
+  let inBlockComment = false;
+  let braceDepth = 0;
+  const lines = src.split('\n');
+  for (let ln = 0; ln < lines.length; ln++) {
+    const line = lines[ln];
+    let inString = false;
+    let inChar = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      const next = line[i + 1];
+      if (inBlockComment) {
+        if (ch === '*' && next === '/') {
+          inBlockComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (inString) {
+        if (ch === '\\') {
+          i++;
+          continue;
+        }
+        if (ch === '"') inString = false;
+        continue;
+      }
+      if (inChar) {
+        if (ch === '\\') {
+          i++;
+          continue;
+        }
+        if (ch === "'") inChar = false;
+        continue;
+      }
+      if (ch === '/' && next === '/') break;
+      if (ch === '/' && next === '*') {
+        inBlockComment = true;
+        i++;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === "'") {
+        inChar = true;
+        continue;
+      }
+      if (ch === '{') braceDepth++;
+      else if (ch === '}') {
+        braceDepth--;
+        assert.ok(braceDepth >= 0, `${label}:${ln + 1} unexpected closing brace`);
+      }
+    }
+    assert.equal(inString, false, `${label}:${ln + 1} unclosed string literal: ${line}`);
+    assert.equal(inChar, false, `${label}:${ln + 1} unclosed char literal: ${line}`);
+  }
+  assert.equal(inBlockComment, false, `${label} unclosed block comment`);
+  assert.equal(braceDepth, 0, `${label} unbalanced braces (depth=${braceDepth})`);
+}
+
+test('generated Java files have no unclosed string literals and GHBridge share newline is properly escaped', () => {
+  const configs = [
+    base,
+    {
+      ...base,
+      startUrl: 'https://example.com/watch?v=1&list=2',
+      customCss: 'body { color: "red";\n background: #fff; }',
+      customJs: 'console.log("hello\\nworld");',
+      offlineMessage: 'Check "network"\nTry again',
+      r8Shrink: true,
+      cleanUserAgent: true,
+      bottomNav: [
+        { label: 'Home', url: 'https://example.com', icon: 'home' },
+        { label: 'News', url: '/news', icon: 'feed' },
+      ],
+      admobAppId: 'ca-app-pub-1234567890123456~1234567890',
+      admobBannerId: 'ca-app-pub-1234567890123456/1234567890',
+      firebaseGoogleServicesJson: new Uint8Array(enc.encode('{"project_info":{"project_id":"demo"}}')),
+    },
+  ];
+
+  for (const cfg of configs) {
+    const files = generateProject(cfg, new Map());
+    for (const [path, bytes] of files) {
+      if (path.endsWith('.java')) {
+        const javaSrc = dec.decode(bytes);
+        assertValidJavaLexing(javaSrc, path);
+        if (path.endsWith('MainActivity.java')) {
+          assert.ok(
+            javaSrc.includes('? "\\n" + url : ""'),
+            'MainActivity.java must contain escaped "\\n" in GHBridge.share()',
+          );
+        }
+      }
+    }
+  }
+});
+
+
