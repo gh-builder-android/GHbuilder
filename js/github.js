@@ -2,6 +2,7 @@
  * GitHub REST API ক্লায়েন্ট। সব কল ব্রাউজার থেকে সরাসরি api.github.com-এ যায়।
  * Token শুধু Authorization header-এ যায়; URL, log বা DOM-এ কখনো বসে না।
  */
+
 const API = 'https://api.github.com';
 const BASE_HEADERS = {
   Accept: 'application/vnd.github+json',
