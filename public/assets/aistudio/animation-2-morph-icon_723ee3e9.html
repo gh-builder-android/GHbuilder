@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GHbuilder - Website to App</title>
+<style>
+  :root {
+    --bg: #0a0f1d;
+    --surface: #111830;
+    --bar: #18213f;
+    --border: #1f2a4d;
+    --accent: #3ddc97;
+    --accent-2: #5b7cfa;
+    --text: #e8edf9;
+    --muted: #8b96b8;
+    --loop: 7s;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans Bengali", "Hind Siliguri", "Segoe UI", system-ui, sans-serif;
+    padding: 32px 20px;
+    text-align: center;
+  }
+  h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 0.95rem; margin-top: 8px; margin-bottom: 44px; }
+
+  .stage {
+    position: relative;
+    width: 300px;
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Browser window */
+  .browser {
+    position: absolute;
+    width: 300px;
+    height: 200px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+    animation: browserOut var(--loop) infinite cubic-bezier(.6,0,.3,1);
+  }
+  .bar {
+    height: 30px;
+    background: var(--bar);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+  }
+  .bar i { width: 7px; height: 7px; border-radius: 50%; background: #2d3a64; display: block; }
+  .url {
+    margin-left: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  .url svg { width: 11px; height: 11px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .content { padding: 18px; text-align: left; }
+  .line { height: 8px; border-radius: 4px; background: #222e54; margin-bottom: 10px; }
+  .line.s { width: 60%; }
+  .line.a { width: 38%; background: var(--accent-2); }
+  .block { height: 56px; border-radius: 8px; background: #172046; margin-top: 12px; }
+
+  /* App icon */
+  .app {
+    position: absolute;
+    width: 116px;
+    height: 116px;
+    border-radius: 28px;
+    background: linear-gradient(145deg, var(--accent-2), var(--accent));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 16px 36px rgba(61, 220, 151, 0.22);
+    opacity: 0;
+    transform: scale(0.6);
+    animation: appIn var(--loop) infinite cubic-bezier(.2,.8,.2,1);
+  }
+  .app svg { width: 56px; height: 56px; stroke: #04140e; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .status {
+    margin-top: 40px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+  .status b { color: var(--accent); font-weight: 500; }
+
+  @keyframes browserOut {
+    0%, 8%   { opacity: 1; transform: scale(1); filter: blur(0); }
+    42%, 100%{ opacity: 0; transform: scale(0.82); filter: blur(4px); }
+  }
+  @keyframes appIn {
+    0%, 30%  { opacity: 0; transform: scale(0.6); }
+    50%, 86% { opacity: 1; transform: scale(1); }
+    100%     { opacity: 0; transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; }
+    .browser { opacity: 0; }
+    .app { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+  <h1>ওয়েবসাইট থেকে Android অ্যাপ</h1>
+  <p class="sub">একটি লিংক থেকে সাইন করা APK</p>
+
+  <div class="stage">
+    <div class="browser">
+      <div class="bar">
+        <i></i><i></i><i></i>
+        <div class="url">
+          <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span>yourwebsite.com</span>
+        </div>
+      </div>
+      <div class="content">
+        <div class="line"></div>
+        <div class="line s"></div>
+        <div class="line a"></div>
+        <div class="block"></div>
+      </div>
+    </div>
+
+    <div class="app">
+      <svg viewBox="0 0 24 24">
+        <rect x="6" y="2" width="12" height="20" rx="2.5"/>
+        <path d="M11 18h2"/>
+      </svg>
+    </div>
+  </div>
+
+  <p class="status"><b>APK</b> তৈরি হচ্ছে</p>
+</body>
+</html>

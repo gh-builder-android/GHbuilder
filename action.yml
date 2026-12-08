@@ -1,0 +1,199 @@
+name: 'GHbuilder Android Build Action'
+description: 'Build a signed Android APK or Google Play AAB from any website URL, static web folder, or repository using GHbuilder.'
+branding:
+  icon: 'smartphone'
+  color: 'blue'
+
+inputs:
+  app_name:
+    description: 'Android application display name'
+    required: false
+    default: 'My App'
+  package_name:
+    description: 'Android applicationId (reverse-DNS, e.g. com.example.app)'
+    required: false
+    default: 'com.example.app'
+  version_name:
+    description: 'App version string (e.g. 1.0.0)'
+    required: false
+    default: '1.0.0'
+  version_code:
+    description: 'Integer Android versionCode'
+    required: false
+    default: '1'
+  start_url:
+    description: 'Website URL to wrap (leave empty to bundle web_dir)'
+    required: false
+    default: ''
+  web_dir:
+    description: 'Path to static web assets directory when start_url is empty'
+    required: false
+    default: 'dist'
+  output_format:
+    description: 'Output artifact format: apk, aab, or both'
+    required: false
+    default: 'apk'
+  build_variant:
+    description: 'Build variant: release or debug'
+    required: false
+    default: 'release'
+  theme_color:
+    description: 'Primary hex theme color (e.g. #2563eb)'
+    required: false
+    default: '#2563eb'
+  external_links:
+    description: 'Link handling: in_app or external_browser'
+    required: false
+    default: 'in_app'
+  r8_shrink:
+    description: 'Enable R8 code & resource shrinking (true/false)'
+    required: false
+    default: 'true'
+
+outputs:
+  apk_path:
+    description: 'Path to the built APK file (if built)'
+    value: ${{ steps.build.outputs.apk_path }}
+  aab_path:
+    description: 'Path to the built AAB file (if built)'
+    value: ${{ steps.build.outputs.aab_path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up JDK 21 & Node.js
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+
+    - name: Set up Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Generate Android Gradle Project via GHbuilder
+      id: gen
+      shell: bash
+      env:
+        ACTION_DIR: ${{ github.action_path }}
+        APP_NAME: ${{ inputs.app_name }}
+        PKG_NAME: ${{ inputs.package_name }}
+        VER_NAME: ${{ inputs.version_name }}
+        VER_CODE: ${{ inputs.version_code }}
+        START_URL: ${{ inputs.start_url }}
+        WEB_DIR: ${{ inputs.web_dir }}
+        THEME_COLOR: ${{ inputs.theme_color }}
+        EXT_LINKS: ${{ inputs.external_links }}
+        R8_SHRINK: ${{ inputs.r8_shrink }}
+      run: |
+        set -euo pipefail
+        OUT_DIR="$RUNNER_TEMP/ghbuilder-android"
+        rm -rf "$OUT_DIR"
+        mkdir -p "$OUT_DIR"
+
+        node --input-type=module << 'EOF'
+        import fs from 'node:fs';
+        import path from 'node:path';
+        import { pathToFileURL } from 'node:url';
+
+        const actionDir = process.env.ACTION_DIR;
+        const { generateProject } = await import(pathToFileURL(path.join(actionDir, 'js', 'android.js')).href);
+
+        const webAssets = new Map();
+        const startUrl = (process.env.START_URL || '').trim();
+        const webDir = (process.env.WEB_DIR || 'dist').trim();
+        if (!startUrl && fs.existsSync(webDir)) {
+          const walk = (dir, prefix = '') => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+              if (entry.isDirectory()) walk(full, rel);
+              else webAssets.set(rel, new Uint8Array(fs.readFileSync(full)));
+            }
+          };
+          walk(webDir);
+        }
+
+        const files = generateProject({
+          appName: process.env.APP_NAME || 'My App',
+          packageName: process.env.PKG_NAME || 'com.example.app',
+          versionName: process.env.VER_NAME || '1.0.0',
+          versionCode: Number(process.env.VER_CODE || 1),
+          minSdk: 24,
+          startUrl: startUrl || null,
+          themeColor: process.env.THEME_COLOR || '#2563eb',
+          externalLinks: process.env.EXT_LINKS === 'external_browser' ? 'external_browser' : 'in_app',
+          r8Shrink: process.env.R8_SHRINK === 'true',
+          icon: null,
+        }, webAssets);
+
+        const outRoot = path.join(process.env.RUNNER_TEMP, 'ghbuilder-android');
+        for (const [rel, bytes] of files.entries()) {
+          const dest = path.join(outRoot, rel);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, bytes);
+        }
+        console.log(`Generated ${files.size} Android project files in ${outRoot}`);
+        EOF
+
+        echo "project_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Android SDK & components
+      shell: bash
+      run: |
+        set -euo pipefail
+        SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+        SDKMGR="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1 || true)"
+        if [ -n "$SDKMGR" ]; then
+          { yes || true; } | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          { yes || true; } | "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;35.0.0" "platforms;android-36"
+        fi
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '8.13'
+
+    - name: Compile Android Build
+      id: build
+      shell: bash
+      env:
+        PROJ_DIR: ${{ steps.gen.outputs.project_dir }}
+        OUT_FMT: ${{ inputs.output_format }}
+        VARIANT: ${{ inputs.build_variant }}
+        PKG_NAME: ${{ inputs.package_name }}
+      run: |
+        set -euo pipefail
+        cd "$PROJ_DIR"
+        if [ "$VARIANT" != "debug" ] && [ -z "${KS_PATH:-}" ]; then
+          AUTO_KS="$RUNNER_TEMP/ghbuilder-upload.jks"
+          rm -f "$AUTO_KS"
+          keytool -genkeypair -v -keystore "$AUTO_KS" -storepass ghbuilder_release -alias upload -keypass ghbuilder_release -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=${PKG_NAME:-GHbuilder}, OU=Mobile, O=GHbuilder, L=Cloud, ST=NA, C=US"
+          export KS_PATH="$AUTO_KS"
+          export KS_PASS="ghbuilder_release"
+          export KS_ALIAS="upload"
+          export KS_KEY_PASS="ghbuilder_release"
+        fi
+        if [ "$VARIANT" = "debug" ]; then
+          gradle assembleDebug --no-daemon
+        else
+          if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
+            gradle assembleRelease --no-daemon
+          fi
+          if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
+            gradle bundleRelease -PghbNoAbiSplit=true --no-daemon
+          fi
+        fi
+
+        mkdir -p "${{ github.workspace }}/ghbuilder-dist"
+        APK_FOUND=$(find app/build/outputs/apk -name "*.apk" | head -n 1 || true)
+        AAB_FOUND=$(find app/build/outputs/bundle -name "*.aab" | head -n 1 || true)
+        if [ -n "$APK_FOUND" ]; then
+          cp "$APK_FOUND" "${{ github.workspace }}/ghbuilder-dist/"
+          echo "apk_path=${{ github.workspace }}/ghbuilder-dist/$(basename "$APK_FOUND")" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -n "$AAB_FOUND" ]; then
+          cp "$AAB_FOUND" "${{ github.workspace }}/ghbuilder-dist/"
+          echo "aab_path=${{ github.workspace }}/ghbuilder-dist/$(basename "$AAB_FOUND")" >> "$GITHUB_OUTPUT"
+        fi

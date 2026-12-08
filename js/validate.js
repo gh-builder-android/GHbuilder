@@ -190,6 +190,64 @@ export function isZip(bytes) {
   );
 }
 
+export const ALLOWED_NAV_STYLES = Object.freeze(['classic', 'floating']);
+export const ALLOWED_OFFLINE_MODES = Object.freeze(['card', 'cache_first']);
+export const ALLOWED_BUILD_VARIANTS = Object.freeze(['release', 'debug']);
+
+export function normalizeAllowedDomains(raw) {
+  const tokens = Array.isArray(raw)
+    ? raw
+    : String(raw || '').split(/[\s,;]+/);
+  const out = [];
+  const seen = new Set();
+  for (const item of tokens) {
+    let s = String(item || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '')
+      .replace(/:\d+$/, '');
+    if (!s) continue;
+    const wildcard = s.startsWith('*.');
+    if (wildcard) s = s.slice(2);
+    s = s.replace(/^\.+|\.+$/g, '');
+    if (!s || s.length > 253 || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(s)) continue;
+    const finalHost = wildcard ? `*.${s}` : s;
+    if (!seen.has(finalHost)) {
+      seen.add(finalHost);
+      out.push(finalHost);
+      if (out.length >= 25) break;
+    }
+  }
+  return out;
+}
+
+export function normalizeBottomNavStyle(raw) {
+  const s = String(raw || 'classic').trim().toLowerCase();
+  return ALLOWED_NAV_STYLES.includes(s) ? s : 'classic';
+}
+
+export function normalizeOfflineMode(raw) {
+  const s = String(raw || 'card').trim().toLowerCase();
+  return ALLOWED_OFFLINE_MODES.includes(s) ? s : 'card';
+}
+
+export function normalizeBuildVariant(raw) {
+  const s = String(raw || 'release').trim().toLowerCase();
+  return ALLOWED_BUILD_VARIANTS.includes(s) ? s : 'release';
+}
+
+export function normalizeHttpsOptionalUrl(raw) {
+  const s = String(raw || '').trim().slice(0, 512);
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    return (u.protocol === 'https:' || u.protocol === 'http:') ? u.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
 export const ARCHIVE_RETENTION_DAYS = 15;
 export const ARCHIVE_RETENTION_MS = ARCHIVE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 

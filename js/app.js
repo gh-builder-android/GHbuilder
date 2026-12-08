@@ -1,16 +1,22 @@
 /* GHbuilder Project-First Studio Panel — Zero inline scripts, strict DOM escaping via textContent. */
-import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=13';
-import { generateProject } from './android.js?v=13';
-import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=13';
+import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=14';
+import { generateProject } from './android.js?v=14';
+import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=14';
 import {
+  GHBRIDGE_SNIPPETS,
   HTML_STARTER_TEMPLATES,
+  auditProjectReadiness,
+  buildZipArchive,
   drawAdaptiveIconCanvas,
   drawFeatureGraphicCanvas,
   generateAppAdsTxt,
   generateAssetLinksJson,
+  generateGhbuilderBadgeMarkdown,
   generatePrivacyPolicy,
+  generatePublicRepoBundle,
   renderQrSvgElement,
-} from './studio-kit.js?v=13';
+  translateBuildAnnotation,
+} from './studio-kit.js?v=14';
 import {
   ADMOB_APP_RE,
   ADMOB_UNIT_RE,
@@ -27,17 +33,22 @@ import {
   isZip,
   makeProjectSlug,
   makeRunLabel,
+  normalizeAllowedDomains,
+  normalizeBottomNavStyle,
   normalizeBottomTabs,
+  normalizeBuildVariant,
   normalizeDeepLinkHost,
   normalizeDeepLinkScheme,
   normalizeHexColor,
+  normalizeHttpsOptionalUrl,
+  normalizeOfflineMode,
   normalizeOrientation,
   normalizeRepoPath,
   normalizeVersionCode,
   normalizeWebsiteUrl,
   parseGithubRepoRef,
   partitionArchivedItems,
-} from './validate.js?v=13';
+} from './validate.js?v=14';
 
 const WORKFLOW_PATH = '.github/workflows/build-apk.yml';
 const DEFAULT_BUILD_REPO = 'ghbuilder-studio';
@@ -50,6 +61,37 @@ const ENC = new TextEncoder();
 const DEC = new TextDecoder();
 const SAFE_LINK = /^https:\/\/(github\.com|objects\.githubusercontent\.com|api\.github\.com)\//;
 
+const NAV_ICON_KEYS = ['home', 'search', 'cart', 'user', 'news', 'star'];
+const NAV_PREVIEW_SVG_PATHS = Object.freeze({
+  home: 'M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z',
+  search: 'M15.5,14H14.71L14.43,13.73C15.41,12.59 16,11.11 16,9.5C16,5.91 13.09,3 9.5,3C5.91,3 3,5.91 3,9.5C3,13.09 5.91,16 9.5,16C11.11,16 12.59,15.41 13.73,14.43L14,14.71V15.5L19,20.49L20.49,19L15.5,14M9.5,14C7.01,14 5,11.99 5,9.5C5,7.01 7.01,5 9.5,5C11.99,5 14,7.01 14,9.5C14,11.99 11.99,14 9.5,14Z',
+  cart: 'M7,18C5.9,18 5.01,18.9 5.01,20C5.01,21.1 5.9,22 7,22C8.1,22 9,21.1 9,20C9,18.9 8.1,18 7,18ZM17,18C15.9,18 15.01,18.9 15.01,20C15.01,21.1 15.9,22 17,22C18.1,22 19,21.1 19,20C19,18.9 18.1,18 17,18ZM7.17,14.75L7.2,14.63L8.1,13H15.55C16.3,13 16.96,12.59 17.3,11.97L21.16,4.96L19.42,4H19.41L18.31,6L15.55,11H8.53L8.4,10.73L6.16,6L5.21,4L4.27,2H1V4H3L6.6,11.59L5.25,14.04C5.09,14.32 5,14.65 5,15C5,16.1 5.9,17 7,17H19V15H7.42C7.29,15 7.17,14.89 7.17,14.75Z',
+  user: 'M12,12C14.21,12 16,10.21 16,8C16,5.79 14.21,4 12,4C9.79,4 8,5.79 8,8C8,10.21 9.79,12 12,12ZM12,14C9.33,14 4,15.34 4,18V20H20V18C20,15.34 14.67,14 12,14Z',
+  news: 'M20,3H4C2.9,3 2,3.9 2,5V19C2,20.1 2.9,21 4,21H20C21.1,21 22,20.1 22,19V5C22,3.9 21.1,3 20,3ZM14,17H6V15H14V17ZM18,13H6V11H18V13ZM18,9H6V7H18V9Z',
+  star: 'M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z',
+});
+
+function parseLaunchRepoQuery() {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const rawRepo = sp.get('repo');
+    if (!rawRepo) return null;
+    const repo = parseGithubRepoRef(rawRepo) || (REPO_RE.test(rawRepo.trim()) ? rawRepo.trim() : null);
+    if (!repo) return null;
+    const branchRaw = sp.get('branch') || '';
+    const folderRaw = sp.get('folder') || '';
+    const nameRaw = sp.get('name') || '';
+    return {
+      repo,
+      branch: isSafeBranch(branchRaw) ? branchRaw : '',
+      folder: folderRaw ? (normalizeRepoPath(folderRaw) || '') : '',
+      appName: nameRaw.trim().slice(0, 40),
+    };
+  } catch {
+    return null;
+  }
+}
+
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
@@ -57,8 +99,10 @@ const app = {
   token: null,
   gh: null,
   repo: null,
+  repoIsPrivate: true,
   branch: null,
   user: null,
+  demoMode: false,
   repoList: null,
   branchesCache: new Map(),
   tree: null,
@@ -80,7 +124,12 @@ const app = {
   deferredInstallPrompt: null,
   lastPanelIdx: 0,
   lastWsTabIdx: 0,
+  activeKitSubtab: 'releases',
   previewMode: 'splash',
+  previewBlobUrl: null,
+  studioBlobUrl: null,
+  activePreviewNavIdx: 0,
+  urlRepoSpec: parseLaunchRepoQuery(),
   repoSha256Map: new Map(),
 };
 
@@ -289,7 +338,7 @@ function removeLocalArchiveItem(key) {
 }
 
 async function deleteRepoFileIfPresent(path, commitMessage) {
-  if (!app.gh || !app.repo || navigator.onLine === false) return;
+  if (app.demoMode || !app.gh || !app.repo || navigator.onLine === false) return;
   try {
     const existing = await app.gh.getContent(app.repo, path);
     if (existing?.sha) {
@@ -433,7 +482,32 @@ function showProjectsHome(animate = true) {
 
 const WS_TAB_ORDER = { source: 0, design: 1, build: 2, kit: 3 };
 
-function showWorkspaceSubtab(tabName) {
+function showKitSubtab(kitTab = 'releases') {
+  const valid = ['releases', 'store', 'dev', 'export'].includes(kitTab) ? kitTab : 'releases';
+  app.activeKitSubtab = valid;
+  $$('#kitSubtabs .ksub-btn').forEach((btn) => {
+    const active = btn.dataset.kit === valid;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  $$('#wsPaneKit .kit-pane').forEach((pane) => {
+    const active = pane.dataset.kitpane === valid;
+    pane.hidden = !active;
+    if (active) triggerMotion(pane, 'anim-pane');
+  });
+  if (valid === 'releases') renderWorkspaceBuilds();
+  if (valid === 'store') refreshStoreKitTools();
+  if (valid === 'dev') {
+    refreshStoreKitTools();
+    renderSdkPlayground();
+  }
+  if (valid === 'export') {
+    renderAuditChecklist();
+    refreshBadgeGenerator();
+  }
+}
+
+function showWorkspaceSubtab(tabName, kitSubtab = null) {
   const resolved = tabName === 'setup' ? 'source' : (tabName in WS_TAB_ORDER ? tabName : 'source');
   const nextIdx = WS_TAB_ORDER[resolved];
   const dirCls = nextIdx > app.lastWsTabIdx ? 'anim-tab-right' : nextIdx < app.lastWsTabIdx ? 'anim-tab-left' : 'anim-pane';
@@ -448,8 +522,7 @@ function showWorkspaceSubtab(tabName) {
     kitPane.hidden = false;
     triggerMotion(kitPane, dirCls);
     ensureProjectSha256Loaded(app.activeProject).catch(() => undefined);
-    refreshStoreKitTools();
-    renderWorkspaceBuilds();
+    showKitSubtab(kitSubtab || app.activeKitSubtab || 'releases');
     return;
   }
 
@@ -533,7 +606,7 @@ async function ensureWorkflowInstalled() {
       await app.gh.putContent(
         app.repo,
         'README.md',
-        ENC.encode('# GHbuilder Workspace\n\nPrivate repository managed by GHbuilder for building signed Android APKs.\n'),
+        ENC.encode('# GHbuilder Workspace\n\nRepository managed by GHbuilder for building signed Android APKs & Play Store bundles.\n'),
         'GHbuilder: initialize workspace',
       );
     }
@@ -553,20 +626,15 @@ async function ensureWorkflowInstalled() {
   }
 }
 
-async function connect(token, customRepo, remember) {
+async function connect(token, isPrivate = true, remember = false) {
   const gh = createGitHub(token);
   const user = await gh.getUser();
-  const targetRepo = customRepo || `${user.login}/${DEFAULT_BUILD_REPO}`;
+  const targetRepo = `${user.login}/${DEFAULT_BUILD_REPO}`;
   let info = await gh.getRepo(targetRepo);
 
   if (!info) {
-    if (!customRepo || customRepo.toLowerCase().startsWith(`${user.login.toLowerCase()}/`)) {
-      notify(t('creatingWorkspace'));
-      const repoShortName = targetRepo.split('/')[1];
-      info = await gh.createRepo(repoShortName);
-    } else {
-      throw new Error(t('errNotFound'));
-    }
+    notify(t('creatingWorkspace'));
+    info = await gh.createRepo(DEFAULT_BUILD_REPO, { isPrivate: Boolean(isPrivate) });
   }
 
   if (!info.permissions || !info.permissions.push) throw new Error(t('errPermission'));
@@ -575,6 +643,7 @@ async function connect(token, customRepo, remember) {
   app.gh = gh;
   app.user = user;
   app.repo = info.full_name;
+  app.repoIsPrivate = info.private !== false;
   app.branch = info.default_branch || 'main';
   saveSession({ token, repo: info.full_name }, remember);
 }
@@ -605,7 +674,196 @@ async function runSetup(btn) {
   }
 }
 
+function makeDemoSeedProjects() {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'demo-news-app',
+      appName: 'Daily Pulse News',
+      packageName: 'com.ghbuilder.dailypulse',
+      versionName: '2.1.0',
+      versionCode: 4,
+      minSdk: 24,
+      source: 'html',
+      repoConfigMode: 'custom',
+      url: '',
+      html: HTML_STARTER_TEMPLATES.news,
+      outputFormat: 'both',
+      buildVariant: 'release',
+      permissions: { ...DEFAULT_PERMISSIONS, notifications: true },
+      themeColor: '#1d4ed8',
+      splashEnabled: true,
+      splashBgColor: '#1d4ed8',
+      pullToRefresh: true,
+      fullscreen: false,
+      pinchZoom: true,
+      exitConfirm: true,
+      cleanUserAgent: true,
+      r8Shrink: true,
+      abiSplit: true,
+      orientation: 'portrait',
+      externalLinks: 'external_browser',
+      offlineMode: 'cache_first',
+      allowedDomains: ['github.com'],
+      bottomNavStyle: 'floating',
+      bottomNav: [
+        { label: 'Home', url: '#top', icon: 'home' },
+        { label: 'Headlines', url: '#feed', icon: 'news' },
+        { label: 'Saved', url: '#saved', icon: 'star' },
+      ],
+      bridgeEnabled: true,
+      appLock: 'none',
+      iconBgColor: '#1d4ed8',
+      iconPadding: 12,
+      iconShape: 'squircle',
+      tagline: 'Lightning-fast offline-ready reader app',
+      privacyEmail: 'hello@example.com',
+      isDraft: false,
+      hasSavedKey: true,
+      updatedAt: now,
+    },
+    {
+      id: 'demo-shop-web',
+      appName: 'FreshMart Store',
+      packageName: 'com.ghbuilder.freshmart',
+      versionName: '1.0.0',
+      versionCode: 1,
+      minSdk: 24,
+      source: 'website',
+      repoConfigMode: 'custom',
+      url: 'https://example.com',
+      html: '',
+      outputFormat: 'apk',
+      buildVariant: 'release',
+      permissions: { ...DEFAULT_PERMISSIONS, camera: true },
+      themeColor: '#059669',
+      splashEnabled: true,
+      splashBgColor: '#059669',
+      pullToRefresh: true,
+      fullscreen: false,
+      pinchZoom: true,
+      exitConfirm: true,
+      cleanUserAgent: false,
+      r8Shrink: true,
+      abiSplit: false,
+      orientation: 'auto',
+      externalLinks: 'in_app',
+      offlineMode: 'card',
+      allowedDomains: [],
+      bottomNavStyle: 'classic',
+      bottomNav: [
+        { label: 'Shop', url: 'https://example.com', icon: 'home' },
+        { label: 'Cart', url: 'https://example.com/cart', icon: 'cart' },
+        { label: 'Account', url: 'https://example.com/account', icon: 'user' },
+      ],
+      bridgeEnabled: true,
+      appLock: 'none',
+      iconBgColor: '#059669',
+      iconPadding: 10,
+      iconShape: 'squircle',
+      isDraft: true,
+      hasSavedKey: false,
+      updatedAt: now,
+    },
+  ];
+}
+
+async function applyUrlRepoLaunchIfPending() {
+  const spec = app.urlRepoSpec;
+  if (!spec?.repo) return;
+  app.urlRepoSpec = null;
+  const shortName = spec.appName || spec.repo.split('/')[1] || 'GitHub App';
+  const pkg = suggestPackageName(shortName);
+  const draft = {
+    id: makeProjectSlug(`${spec.repo}-${Date.now().toString(36).slice(-4)}`),
+    appName: shortName.slice(0, 40),
+    packageName: pkg,
+    versionName: '1.0.0',
+    versionCode: 1,
+    minSdk: 24,
+    source: 'github',
+    repoConfigMode: 'custom',
+    repo: spec.repo,
+    branch: spec.branch || 'main',
+    folder: spec.folder || '',
+    url: '',
+    html: '',
+    outputFormat: 'apk',
+    buildVariant: 'release',
+    permissions: { ...DEFAULT_PERMISSIONS },
+    themeColor: '#2563eb',
+    splashEnabled: true,
+    splashBgColor: '#2563eb',
+    pullToRefresh: true,
+    fullscreen: false,
+    pinchZoom: true,
+    exitConfirm: true,
+    cleanUserAgent: false,
+    r8Shrink: false,
+    abiSplit: false,
+    orientation: 'auto',
+    externalLinks: 'in_app',
+    offlineMode: 'card',
+    allowedDomains: [],
+    bottomNavStyle: 'classic',
+    bottomNav: [],
+    bridgeEnabled: true,
+    appLock: 'none',
+    iconBgColor: '#2563eb',
+    iconPadding: 10,
+    iconShape: 'squircle',
+    isDraft: true,
+    updatedAt: new Date().toISOString(),
+  };
+  await persistDraftToRepo(draft);
+  openProjectWorkspace(draft, 'source');
+}
+
+function enterDemoMode() {
+  app.demoMode = true;
+  app.token = null;
+  app.gh = null;
+  app.user = { login: 'demo-studio' };
+  app.repo = 'demo/ghbuilder-studio';
+  app.branch = 'main';
+  const banner = $('#demoBanner');
+  if (banner) banner.hidden = false;
+
+  const existingLocal = Object.values(readLocalApps());
+  if (existingLocal.length === 0) {
+    for (const seed of makeDemoSeedProjects()) saveLocalApp(seed);
+  }
+  app.runs = [
+    {
+      id: 'demo-run-1',
+      runId: null,
+      name: 'Daily Pulse News',
+      source: 'html',
+      createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
+      status: 'completed',
+      conclusion: 'success',
+      failedStep: null,
+      failedAnnotation: null,
+      failedHint: null,
+      progressPct: 100,
+      currentStep: null,
+      logUrl: 'https://github.com/gh-builder-android/GHbuilder',
+      downloadApk: null,
+      downloadAab: null,
+    },
+  ];
+  $('#whoami').textContent = '@demo-studio';
+  $('#repoName').textContent = 'demo/ghbuilder-studio';
+  showScreen('app');
+  showPanel('projects');
+  refreshApps().catch(() => undefined);
+  applyUrlRepoLaunchIfPending().catch(() => undefined);
+}
+
 function enterApp() {
+  app.demoMode = false;
+  const banner = $('#demoBanner');
+  if (banner) banner.hidden = true;
   $('#whoami').textContent = `@${app.user.login}`;
   $('#repoName').textContent = app.repo;
   showScreen('app');
@@ -613,6 +871,7 @@ function enterApp() {
   loadRepoList().catch(() => undefined);
   refreshApps().catch(() => undefined);
   refreshHistory().catch(() => undefined);
+  applyUrlRepoLaunchIfPending().catch(() => undefined);
 }
 
 /* ============ প্রজেক্ট ফর্ম ও প্রিভিউ ============ */
@@ -825,18 +1084,31 @@ function refreshIconPreviews() {
 function readBottomNavRows() {
   const rows = [];
   $$('#bottomNavRows .nav-row').forEach((row) => {
+    const icon = row.querySelector('.nav-ico-sel')?.value || 'home';
     const label = row.querySelector('.nav-lbl-inp')?.value?.trim() || '';
     const url = row.querySelector('.nav-url-inp')?.value?.trim() || '';
-    if (label || url) rows.push({ label, url, icon: 'home' });
+    if (label || url) rows.push({ label, url, icon });
   });
   return normalizeBottomTabs(rows);
 }
 
-function addBottomNavRow(item = { label: '', url: '' }) {
+function addBottomNavRow(item = { label: '', url: '', icon: 'home' }) {
   const wrap = $('#bottomNavRows');
   if (!wrap || wrap.childElementCount >= 5) return;
   const row = document.createElement('div');
   row.className = 'nav-row';
+
+  const icoSel = document.createElement('select');
+  icoSel.className = 'nav-ico-sel';
+  icoSel.setAttribute('aria-label', 'Tab icon');
+  for (const key of NAV_ICON_KEYS) {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = key[0].toUpperCase() + key.slice(1);
+    icoSel.appendChild(opt);
+  }
+  icoSel.value = NAV_ICON_KEYS.includes(item.icon) ? item.icon : 'home';
+  icoSel.addEventListener('change', updatePhonePreview);
 
   const lbl = document.createElement('input');
   lbl.type = 'text';
@@ -864,7 +1136,7 @@ function addBottomNavRow(item = { label: '', url: '' }) {
     updatePhonePreview();
   });
 
-  row.append(lbl, url, del);
+  row.append(icoSel, lbl, url, del);
   wrap.appendChild(row);
   updatePhonePreview();
 }
@@ -886,6 +1158,20 @@ function isLightHex(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
 }
 
+function makeNavSvgIcon(iconKey) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('fill', 'currentColor');
+  path.setAttribute('d', NAV_PREVIEW_SVG_PATHS[iconKey] || NAV_PREVIEW_SVG_PATHS.home);
+  svg.appendChild(path);
+  return svg;
+}
+
 function setPreviewMode(mode) {
   app.previewMode = mode === 'app' ? 'app' : 'splash';
   $$('.pmode-btn').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.pmode === app.previewMode));
@@ -898,6 +1184,28 @@ function setPreviewMode(mode) {
   if (appView) {
     appView.hidden = app.previewMode !== 'app';
     if (!appView.hidden) triggerMotion(appView, 'anim-pane');
+  }
+}
+
+function renderBlobIntoFrame(frameEl, prevUrlKey, htmlText) {
+  if (!frameEl) return;
+  if (app[prevUrlKey]) {
+    try { URL.revokeObjectURL(app[prevUrlKey]); } catch { /* ignore */ }
+    app[prevUrlKey] = null;
+  }
+  const url = URL.createObjectURL(new Blob([String(htmlText || '')], { type: 'text/html;charset=utf-8' }));
+  app[prevUrlKey] = url;
+  frameEl.src = url;
+}
+
+function clearFrameBlob(frameEl, prevUrlKey) {
+  if (frameEl) {
+    frameEl.hidden = true;
+    frameEl.src = 'about:blank';
+  }
+  if (app[prevUrlKey]) {
+    try { URL.revokeObjectURL(app[prevUrlKey]); } catch { /* ignore */ }
+    app[prevUrlKey] = null;
   }
 }
 
@@ -924,6 +1232,24 @@ function updatePhonePreview() {
     splashView.style.color = isLightHex(activeBg) ? '#0f172a' : '#ffffff';
   }
 
+  const htmlTxt = src === 'html' ? ($('#htmlInput')?.value?.trim() || '') : '';
+  const liveFrame = $('#previewLiveFrame');
+  const appCanvas = $('#previewAppCanvas');
+  if (liveFrame && appCanvas) {
+    if (src === 'html' && htmlTxt) {
+      liveFrame.hidden = false;
+      appCanvas.hidden = true;
+      clearTimeout(updatePhonePreview.frameTimer);
+      updatePhonePreview.frameTimer = setTimeout(() => {
+        renderBlobIntoFrame(liveFrame, 'previewBlobUrl', htmlTxt);
+      }, 140);
+    } else {
+      clearTimeout(updatePhonePreview.frameTimer);
+      clearFrameBlob(liveFrame, 'previewBlobUrl');
+      appCanvas.hidden = false;
+    }
+  }
+
   let targetText = '';
   if (src === 'website') targetText = $('#urlInput')?.value?.trim() || 'https://example.com';
   else if (src === 'html') targetText = 'file:///android_asset/www/index.html';
@@ -933,21 +1259,35 @@ function updatePhonePreview() {
 
   const htmlBox = $('#previewHtmlBox');
   if (htmlBox) {
-    const htmlTxt = src === 'html' ? ($('#htmlInput')?.value?.trim() || '') : '';
-    htmlBox.hidden = !htmlTxt;
-    if (htmlTxt) $('#previewHtmlSnippet').textContent = htmlTxt.slice(0, 180);
+    htmlBox.hidden = true;
   }
 
   const tabs = readBottomNavRows();
+  const navStyle = normalizeBottomNavStyle($('#bottomNavStyleSelect')?.value);
   const bnav = $('#previewBottomNav');
   if (bnav) {
     bnav.replaceChildren();
     bnav.hidden = tabs.length < 2;
-    for (const tab of tabs) {
-      const s = document.createElement('span');
-      s.textContent = tab.label;
-      bnav.appendChild(s);
-    }
+    bnav.classList.toggle('is-floating', navStyle === 'floating');
+    if (app.activePreviewNavIdx >= tabs.length) app.activePreviewNavIdx = 0;
+    tabs.forEach((tab, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pnav-item';
+      if (idx === app.activePreviewNavIdx) {
+        btn.classList.add('is-active');
+        btn.style.color = themeColor;
+      }
+      btn.appendChild(makeNavSvgIcon(tab.icon));
+      const lbl = document.createElement('span');
+      lbl.textContent = tab.label;
+      btn.appendChild(lbl);
+      btn.addEventListener('click', () => {
+        app.activePreviewNavIdx = idx;
+        updatePhonePreview();
+      });
+      bnav.appendChild(btn);
+    });
   }
 }
 
@@ -1062,9 +1402,18 @@ function openProjectWorkspace(profile, subtab = 'source') {
   $('#exitConfirmBox').checked = profile.exitConfirm !== false;
   if ($('#cleanUaBox')) $('#cleanUaBox').checked = Boolean(profile.cleanUserAgent);
   if ($('#r8ShrinkBox')) $('#r8ShrinkBox').checked = Boolean(profile.r8Shrink);
+  if ($('#abiSplitBox')) $('#abiSplitBox').checked = Boolean(profile.abiSplit);
+  if ($('#buildVariantSelect')) $('#buildVariantSelect').value = normalizeBuildVariant(profile.buildVariant);
   $('#orientationSelect').value = normalizeOrientation(profile.orientation);
   $('#externalLinksSelect').value = profile.externalLinks === 'external_browser' ? 'external_browser' : 'in_app';
+  if ($('#offlineModeSelect')) $('#offlineModeSelect').value = normalizeOfflineMode(profile.offlineMode);
+  if ($('#allowedDomainsInput')) {
+    $('#allowedDomainsInput').value = Array.isArray(profile.allowedDomains)
+      ? profile.allowedDomains.join(', ')
+      : String(profile.allowedDomains || '');
+  }
   $('#offlineMsgInput').value = profile.offlineMessage || '';
+  if ($('#bottomNavStyleSelect')) $('#bottomNavStyleSelect').value = normalizeBottomNavStyle(profile.bottomNavStyle);
 
   setBottomNavRows(profile.bottomNav || []);
 
@@ -1073,6 +1422,8 @@ function openProjectWorkspace(profile, subtab = 'source') {
   $('#deepSchemeInput').value = profile.deepLinkScheme || '';
   $('#deepHostInput').value = profile.deepLinkHost || '';
   $('#updateFeedInput').value = profile.updateFeedUrl || '';
+  if ($('#remoteConfigInput')) $('#remoteConfigInput').value = profile.remoteConfigUrl || '';
+  if ($('#otaUrlInput')) $('#otaUrlInput').value = profile.otaBundleUrl || '';
   $('#customCssInput').value = profile.customCss || '';
   $('#customJsInput').value = profile.customJs || '';
 
@@ -1082,6 +1433,13 @@ function openProjectWorkspace(profile, subtab = 'source') {
 
   $('#featureTaglineInput').value = profile.tagline || '';
   $('#privacyEmailInput').value = profile.privacyEmail || '';
+  if ($('#badgeRepoInput')) $('#badgeRepoInput').value = profile.repo || '';
+  if ($('#pubRepoNameInput')) $('#pubRepoNameInput').value = makeProjectSlug(profile.appName || profile.packageName || 'my-android-app');
+  if ($('#pubRepoDescInput')) $('#pubRepoDescInput').value = profile.tagline || '';
+  if ($('#pubRepoResult')) {
+    $('#pubRepoResult').hidden = true;
+    $('#pubRepoResult').replaceChildren();
+  }
   if ($('#devSha256Input')) {
     const cachedFp = profile.packageName ? (app.repoSha256Map.get(safePkgSlug(profile.packageName)) || '') : '';
     $('#devSha256Input').value = cachedFp;
@@ -1097,7 +1455,7 @@ function openProjectWorkspace(profile, subtab = 'source') {
   $('#buildError').textContent = '';
 
   showWorkspaceSubtab(subtab);
-  setPreviewMode(profile.splashEnabled === false ? 'app' : 'splash');
+  setPreviewMode(profile.splashEnabled === false ? 'app' : (profile.source === 'html' ? 'app' : 'splash'));
   updatePhonePreview();
   checkRepoCommitSync(profile).catch(() => undefined);
 }
@@ -1106,7 +1464,7 @@ async function checkRepoCommitSync(profile) {
   const banner = $('#repoSyncBanner');
   if (!banner) return;
   banner.hidden = true;
-  if (!app.gh || profile.source !== 'github' || !profile.repo || !profile.lastSyncedCommitSha) return;
+  if (app.demoMode || !app.gh || profile.source !== 'github' || !profile.repo || !profile.lastSyncedCommitSha) return;
   try {
     const branches = await app.gh.listBranches(profile.repo);
     const b = branches.find((x) => x.name === (profile.branch || 'main')) || branches[0];
@@ -1165,6 +1523,7 @@ function snapshotFormAsDraft(existing = app.activeProject) {
     branch: String(fd.get('branch') || existing?.branch || ''),
     folder: String(fd.get('folder') || existing?.folder || ''),
     outputFormat: currentOutputFormat(),
+    buildVariant: normalizeBuildVariant(fd.get('buildVariant')),
     permissions: {
       internet: form.querySelector('input[name="permInternet"]').checked,
       camera: form.querySelector('input[name="permCamera"]').checked,
@@ -1182,15 +1541,21 @@ function snapshotFormAsDraft(existing = app.activeProject) {
     exitConfirm: Boolean(form.querySelector('input[name="exitConfirm"]').checked),
     cleanUserAgent: Boolean(form.querySelector('input[name="cleanUserAgent"]')?.checked),
     r8Shrink: Boolean(form.querySelector('input[name="r8Shrink"]')?.checked),
+    abiSplit: Boolean(form.querySelector('input[name="abiSplit"]')?.checked),
     orientation: normalizeOrientation(fd.get('orientation')),
     externalLinks: fd.get('externalLinks') === 'external_browser' ? 'external_browser' : 'in_app',
+    offlineMode: normalizeOfflineMode(fd.get('offlineMode')),
+    allowedDomains: normalizeAllowedDomains(fd.get('allowedDomains')),
     offlineMessage: String(fd.get('offlineMessage') || '').trim().slice(0, 200),
+    bottomNavStyle: normalizeBottomNavStyle(fd.get('bottomNavStyle')),
     bottomNav: readBottomNavRows(),
     bridgeEnabled: Boolean(form.querySelector('input[name="bridgeEnabled"]').checked),
     appLock: form.querySelector('input[name="appLock"]').checked ? 'biometric' : 'none',
     deepLinkScheme: normalizeDeepLinkScheme(fd.get('deepLinkScheme')),
     deepLinkHost: normalizeDeepLinkHost(fd.get('deepLinkHost')),
-    updateFeedUrl: String(fd.get('updateFeedUrl') || '').trim().slice(0, 512),
+    updateFeedUrl: normalizeHttpsOptionalUrl(fd.get('updateFeedUrl')),
+    remoteConfigUrl: normalizeHttpsOptionalUrl(fd.get('remoteConfigUrl')),
+    otaBundleUrl: normalizeHttpsOptionalUrl(fd.get('otaBundleUrl')),
     customCss: String(fd.get('customCss') || '').slice(0, 16000),
     customJs: String(fd.get('customJs') || '').slice(0, 16000),
     admobAppId: String(fd.get('admobAppId') || '').trim(),
@@ -1212,7 +1577,7 @@ async function persistDraftToRepo(profile) {
   if (idx >= 0) app.apps[idx] = profile;
   else app.apps.unshift(profile);
 
-  if (app.gh && app.repo && navigator.onLine !== false) {
+  if (!app.demoMode && app.gh && app.repo && navigator.onLine !== false) {
     const path = `.ghbuilder/apps/${profile.id}.json`;
     try {
       const existing = await app.gh.getContent(app.repo, path);
@@ -1378,8 +1743,6 @@ async function startBuild(v) {
     if (v.firebaseGoogleServicesJson) {
       add.set(`${dir}/.ghbuilder-firebase/google-services.json`, v.firebaseGoogleServicesJson);
     }
-  } else if (v.source === 'zip' && v.useRepoConfig) {
-    // ZIP will be unpacked cleanly in GitHub Actions; keep metadata only
   } else {
     const smallWebFiles = new Map();
     const largeWebFiles = new Map();
@@ -1406,17 +1769,23 @@ async function startBuild(v) {
         exitConfirm: v.exitConfirm,
         orientation: v.orientation,
         externalLinks: v.externalLinks,
+        allowedDomains: v.allowedDomains,
+        offlineMode: v.offlineMode,
         offlineMessage: v.offlineMessage,
+        bottomNavStyle: v.bottomNavStyle,
         bottomNav: v.bottomNav,
         bridgeEnabled: v.bridgeEnabled,
         appLock: v.appLock,
         deepLinkScheme: v.deepLinkScheme,
         deepLinkHost: v.deepLinkHost,
         updateFeedUrl: v.updateFeedUrl,
+        remoteConfigUrl: v.remoteConfigUrl,
+        otaBundleUrl: v.otaBundleUrl,
         customCss: v.customCss,
         customJs: v.customJs,
         cleanUserAgent: Boolean(v.cleanUserAgent),
         r8Shrink: Boolean(v.r8Shrink),
+        abiSplit: Boolean(v.abiSplit),
         admobAppId: ADMOB_APP_RE.test(v.admobAppId) ? v.admobAppId : '',
         admobBannerId: ADMOB_UNIT_RE.test(v.admobBannerId) ? v.admobBannerId : '',
         admobInterstitialId: ADMOB_UNIT_RE.test(v.admobInterstitialId) ? v.admobInterstitialId : '',
@@ -1450,6 +1819,7 @@ async function startBuild(v) {
     packageName: v.packageName,
     profileSlug,
     outputFormat: v.outputFormat,
+    buildVariant: normalizeBuildVariant(v.buildVariant),
     useRepoConfig: Boolean(v.useRepoConfig),
     forcePackageName: (app.repackagingFrom && v.packageName !== app.repackagingFrom) ? v.packageName : '',
     signingMode: v.signingMode,
@@ -1548,7 +1918,17 @@ function updateArchiveChipLabel() {
 }
 
 async function refreshApps() {
-  if (!app.gh || !app.repo) return;
+  if (app.demoMode || !app.gh || !app.repo) {
+    const byKey = { ...readLocalApps() };
+    const archiveByKey = { ...readLocalArchive() };
+    const activeArchive = purgeExpiredArchiveItems(Object.values(archiveByKey));
+    writeLocalArchiveMap(activeArchive);
+    app.archive = activeArchive.sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
+    app.apps = Object.values(byKey).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    updateArchiveChipLabel();
+    renderFilteredProjects();
+    return;
+  }
   const sk = $('#appsSkeleton');
   const showSk = $('#appsList').childElementCount === 0;
   if (showSk && sk) {
@@ -1820,7 +2200,7 @@ async function archiveProject(item) {
   renderFilteredProjects();
   notify(t('archiveMovedNotice', { name: item.appName || item.packageName || 'Project' }));
 
-  if (app.gh && app.repo && navigator.onLine !== false) {
+  if (!app.demoMode && app.gh && app.repo && navigator.onLine !== false) {
     const archivePath = `.ghbuilder/archive/${key}.json`;
     try {
       const existingArch = await app.gh.getContent(app.repo, archivePath);
@@ -1935,6 +2315,117 @@ async function refreshStoreKitTools() {
   }
 }
 
+function renderSdkPlayground() {
+  const mount = $('#sdkSnippetsMount');
+  if (!mount) return;
+  mount.replaceChildren();
+  for (const sn of GHBRIDGE_SNIPPETS) {
+    const card = document.createElement('div');
+    card.className = 'sdk-card';
+
+    const head = document.createElement('div');
+    head.className = 'sdk-head';
+    const title = document.createElement('strong');
+    title.textContent = sn.title;
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-sm';
+    copyBtn.textContent = t('ksCopy');
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(sn.code)) notify(t('ksCopied'));
+    });
+    head.append(title, copyBtn);
+
+    const desc = document.createElement('p');
+    desc.className = 'hint';
+    desc.textContent = sn.desc;
+
+    const pre = document.createElement('pre');
+    pre.className = 'sdk-code';
+    const code = document.createElement('code');
+    code.textContent = sn.code;
+    pre.appendChild(code);
+
+    card.append(head, desc, pre);
+    mount.appendChild(card);
+  }
+}
+
+function renderAuditChecklist() {
+  const list = $('#auditChecklist');
+  const scoreEl = $('#auditScoreText');
+  if (!list) return;
+  const proj = snapshotFormAsDraft(app.activeProject);
+  const sha256 = $('#devSha256Input')?.value?.trim() || (proj.packageName ? app.repoSha256Map.get(safePkgSlug(proj.packageName)) : '') || '';
+  const zipFile = $('#archiveInput')?.files?.[0];
+  const ksFile = $('#keystoreFile')?.files?.[0];
+  const res = auditProjectReadiness(proj, {
+    hasZipFile: Boolean(zipFile && zipFile.size > 0),
+    hasLoadedIcon: Boolean(app.loadedIconImg || proj.iconDataUrl),
+    hasCustomKeystore: Boolean(ksFile && ksFile.size > 0),
+    hasSha256: Boolean(sha256),
+  });
+  if (scoreEl) {
+    scoreEl.textContent = t('auditScoreLabel', { score: res.score, passed: res.passed, total: res.total });
+  }
+  list.replaceChildren();
+  for (const item of res.checks) {
+    const li = document.createElement('li');
+    li.className = `audit-item is-${item.level}`;
+
+    const dot = document.createElement('span');
+    dot.className = 'audit-badge';
+    dot.textContent = item.level === 'ok' ? 'OK' : item.level === 'warn' ? '!' : '×';
+
+    const copy = document.createElement('div');
+    copy.className = 'audit-copy';
+    const st = document.createElement('strong');
+    st.textContent = item.title;
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = item.detail;
+    copy.append(st, p);
+
+    li.append(dot, copy);
+    list.appendChild(li);
+  }
+}
+
+function refreshBadgeGenerator() {
+  const input = $('#badgeRepoInput');
+  const out = $('#badgeOutput');
+  if (!input || !out) return;
+  const proj = snapshotFormAsDraft(app.activeProject);
+  if (!input.value.trim() && proj.repo) {
+    input.value = proj.repo;
+  }
+  const repoVal = input.value.trim() || 'owner/repo';
+  const panelUrl = typeof window !== 'undefined' ? window.location.href.split('?')[0] : undefined;
+  const res = generateGhbuilderBadgeMarkdown({ repo: repoVal, panelUrl });
+  out.value = res.markdown;
+}
+
+function openHtmlStudioModal() {
+  const overlay = $('#htmlEditorOverlay');
+  const inp = $('#htmlStudioInput');
+  const frame = $('#htmlStudioFrame');
+  if (!overlay || !inp || !frame) return;
+  inp.value = $('#htmlInput')?.value || HTML_STARTER_TEMPLATES.bio;
+  renderBlobIntoFrame(frame, 'studioBlobUrl', inp.value);
+  overlay.hidden = false;
+  setTimeout(() => inp.focus(), 60);
+}
+
+function closeHtmlStudioModal(applyChanges = false) {
+  const overlay = $('#htmlEditorOverlay');
+  if (applyChanges && $('#htmlStudioInput') && $('#htmlInput')) {
+    $('#htmlInput').value = $('#htmlStudioInput').value;
+    updatePhonePreview();
+  }
+  if (overlay) overlay.hidden = true;
+  clearFrameBlob($('#htmlStudioFrame'), 'studioBlobUrl');
+}
+
 function renderWorkspaceBuilds() {
   const list = $('#wsBuildsList');
   if (!list || !app.activeProject) return;
@@ -1944,7 +2435,7 @@ function renderWorkspaceBuilds() {
   const filtered = (app.runs || []).filter((item) => {
     const m = meta[item.id];
     if (m && (m.packageName === targetPkg || m.projectId === targetId)) return true;
-    return targetPkg && String(item.name || '').includes(targetPkg);
+    return (targetPkg && String(item.name || '').includes(targetPkg)) || item.name === app.activeProject.appName;
   });
   renderHistoryItems(filtered, list, $('#wsBuildsEmpty'));
 }
@@ -1982,6 +2473,10 @@ async function readRepoBytes(path) {
 }
 
 async function openKeystoreModal(item) {
+  if (app.demoMode) {
+    notify(t('demoCloudNotice'));
+    return;
+  }
   if (!app.gh || !app.repo || !item?.packageName) return;
   const overlay = $('#keystoreOverlay');
   const loading = $('#ksLoading');
@@ -2059,8 +2554,13 @@ async function copyText(text) {
   }
 }
 
-/* ============ বিল্ড ইতিহাস (কোনো স্টেপ টাইমলাইন নেই) ============ */
+/* ============ বিল্ড ইতিহাস ও লাইভ ধাপ শতাংশ / ডায়াগনস্টিকস ============ */
 async function refreshHistory() {
+  if (app.demoMode) {
+    renderHistoryItems(app.runs, $('#historyList'), $('#historyEmpty'));
+    if (app.activeProject) renderWorkspaceBuilds();
+    return;
+  }
   if (!app.gh || !app.repo) return;
   const sk = $('#historySkeleton');
   const showSk = $('#historyList').childElementCount === 0;
@@ -2123,6 +2623,10 @@ async function refreshHistory() {
           status: r.status,
           conclusion: r.conclusion,
           failedStep: null,
+          failedAnnotation: null,
+          failedHint: null,
+          progressPct: null,
+          currentStep: null,
           logUrl: SAFE_LINK.test(r.html_url) ? r.html_url : null,
           downloadApk: dlEntry?.apk ?? null,
           downloadAab: dlEntry?.aab ?? null,
@@ -2143,6 +2647,10 @@ async function refreshHistory() {
           status: 'queued_local',
           conclusion: null,
           failedStep: null,
+          failedAnnotation: null,
+          failedHint: null,
+          progressPct: 8,
+          currentStep: null,
           logUrl: `https://github.com/${app.repo}/actions`,
           downloadApk: null,
           downloadAab: null,
@@ -2150,19 +2658,45 @@ async function refreshHistory() {
       }
     }
 
+    const activeRuns = items.filter((it) => it.runId && it.status !== 'completed').slice(0, 3);
     const recentFailed = items.filter((it) => it.runId && it.status === 'completed' && it.conclusion !== 'success').slice(0, 3);
-    await Promise.all(
-      recentFailed.map(async (it) => {
-        const jobs = await app.gh.listRunJobs(app.repo, it.runId);
-        for (const job of jobs) {
-          const bad = (job.steps || []).find((s) => s.conclusion === 'failure');
-          if (bad?.name) {
-            it.failedStep = bad.name;
-            break;
+    await Promise.all([
+      ...activeRuns.map(async (it) => {
+        try {
+          const jobs = await app.gh.listRunJobs(app.repo, it.runId);
+          for (const job of jobs) {
+            const steps = job.steps || [];
+            if (steps.length > 0) {
+              const doneCount = steps.filter((s) => s.status === 'completed').length;
+              it.progressPct = Math.max(10, Math.min(96, Math.round((doneCount / steps.length) * 100)));
+              const activeStep = steps.find((s) => s.status === 'in_progress') || steps.find((s) => s.status !== 'completed');
+              if (activeStep?.name) it.currentStep = activeStep.name;
+              break;
+            }
           }
-        }
+        } catch { /* ignore */ }
       }),
-    );
+      ...recentFailed.map(async (it) => {
+        try {
+          const jobs = await app.gh.listRunJobs(app.repo, it.runId);
+          for (const job of jobs) {
+            const bad = (job.steps || []).find((s) => s.conclusion === 'failure');
+            if (bad?.name) {
+              it.failedStep = bad.name;
+            }
+            if (job.conclusion === 'failure' && job.id) {
+              const anns = await app.gh.getJobAnnotations(app.repo, job.id).catch(() => []);
+              const errAnn = (anns || []).find((a) => a.annotation_level === 'failure' || a.message) || null;
+              if (errAnn?.message) {
+                it.failedAnnotation = String(errAnn.message).slice(0, 220);
+              }
+              it.failedHint = translateBuildAnnotation(it.failedAnnotation || '', it.failedStep || '');
+              break;
+            }
+          }
+        } catch { /* ignore */ }
+      }),
+    ]);
 
     app.runs = items;
     renderHistoryItems(items, $('#historyList'), $('#historyEmpty'));
@@ -2203,7 +2737,7 @@ function renderHistoryItems(items, list, emptyEl) {
       statusEl.appendChild(dot);
     }
     const statusLabel = document.createElement('span');
-    statusLabel.textContent = label;
+    statusLabel.textContent = item.progressPct && item.status !== 'completed' ? `${label} · ${item.progressPct}%` : label;
     statusEl.appendChild(statusLabel);
     top.append(name, statusEl);
 
@@ -2220,11 +2754,16 @@ function renderHistoryItems(items, list, emptyEl) {
       liveBar.className = 'live-bar';
       liveBar.setAttribute('aria-hidden', 'true');
       const liveFill = document.createElement('span');
-      liveFill.className = 'live-bar-fill';
+      if (Number.isFinite(item.progressPct) && item.progressPct > 0) {
+        liveFill.className = 'live-bar-fill is-determinate';
+        liveFill.style.width = `${item.progressPct}%`;
+      } else {
+        liveFill.className = 'live-bar-fill';
+      }
       liveBar.appendChild(liveFill);
       const eta = document.createElement('p');
       eta.className = 'hint';
-      eta.textContent = t('runningEtaHint');
+      eta.textContent = item.currentStep ? `${item.currentStep}…` : t('runningEtaHint');
       li.append(liveBar, eta);
     }
 
@@ -2233,6 +2772,18 @@ function renderHistoryItems(items, list, emptyEl) {
       errP.className = 'build-err';
       errP.textContent = t('failedAtStep', { step: item.failedStep });
       li.appendChild(errP);
+    }
+    if (item.failedAnnotation) {
+      const annP = document.createElement('p');
+      annP.className = 'hint';
+      annP.textContent = item.failedAnnotation;
+      li.appendChild(annP);
+    }
+    if (item.failedHint) {
+      const fixP = document.createElement('p');
+      fixP.className = 'build-fix-hint';
+      fixP.textContent = item.failedHint;
+      li.appendChild(fixP);
     }
 
     const actions = document.createElement('div');
@@ -2283,6 +2834,17 @@ function renderHistoryItems(items, list, emptyEl) {
 function renderSettings() {
   $('#settingsUser').textContent = app.user ? `@${app.user.login}` : '';
   $('#settingsRepo').textContent = app.repo ?? '';
+  const visEl = $('#settingsRepoVis');
+  if (visEl) {
+    visEl.textContent = app.demoMode ? 'Demo' : (app.repoIsPrivate ? t('visPrivate') : t('visPublic'));
+  }
+  const toggleBtn = $('#toggleRepoVisBtn');
+  if (toggleBtn) {
+    toggleBtn.hidden = Boolean(app.demoMode || !app.gh);
+    const key = app.repoIsPrivate ? 'switchToPublicBtn' : 'switchToPrivateBtn';
+    toggleBtn.dataset.i18n = key;
+    toggleBtn.textContent = t(key);
+  }
   updatePwaInstallUI();
 }
 
@@ -2291,11 +2853,14 @@ function logout() {
   closeKeystoreModal();
   closeQrModal();
   closeArchiveConfirmModal();
+  closeHtmlStudioModal(false);
+  clearFrameBlob($('#previewLiveFrame'), 'previewBlobUrl');
   $('#newProjectOverlay').hidden = true;
+  if ($('#demoBanner')) $('#demoBanner').hidden = true;
   for (const timer of app.polls.values()) clearTimeout(timer);
   app.polls.clear();
   Object.assign(app, {
-    token: null, gh: null, repo: null, user: null, repoList: null, tree: null,
+    token: null, gh: null, repo: null, repoIsPrivate: true, user: null, demoMode: false, repoList: null, tree: null,
     apps: [], archive: [], runs: [], releases: [], activeProject: null, pendingArchiveTarget: null,
     repackagingFrom: null, activeKeystore: null,
   });
@@ -2460,27 +3025,18 @@ $('#langSelect').addEventListener('change', (e) => {
   if (!$('#panel-settings').hidden) renderSettings();
 });
 
-function normalizeRepoInput(raw) {
-  return String(raw || '')
-    .trim()
-    .replace(/^https?:\/\/github\.com\//i, '')
-    .replace(/\.git$/i, '')
-    .replace(/^\/+|\/+$/g, '');
-}
-
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const token = $('#tokenInput').value.trim();
-  const customRepo = normalizeRepoInput($('#repoInput').value);
-  $('#repoInput').value = customRepo;
+  const visRadio = $('#loginForm').querySelector('input[name="wsVisibility"]:checked');
+  const isPrivate = (visRadio?.value ?? 'private') !== 'public';
   const remember = $('#rememberBox').checked;
   $('#loginError').textContent = '';
   if (!token) return ($('#loginError').textContent = t('enterToken'));
-  if (customRepo && !REPO_RE.test(customRepo)) return ($('#loginError').textContent = t('enterRepo'));
-  const btn = e.submitter ?? e.target.querySelector('button');
+  const btn = e.submitter ?? e.target.querySelector('button[type="submit"]');
   setBusy(btn, true);
   try {
-    await connect(token, customRepo, remember);
+    await connect(token, isPrivate, remember);
     $('#tokenInput').value = '';
     await afterConnect();
   } catch (err) {
@@ -2492,6 +3048,29 @@ $('#loginForm').addEventListener('submit', async (e) => {
   }
 });
 
+$('#toggleRepoVisBtn')?.addEventListener('click', async (e) => {
+  if (app.demoMode || !app.gh || !app.repo) return notify(t('demoCloudNotice'), true);
+  const btn = e.currentTarget;
+  const nextPrivate = !app.repoIsPrivate;
+  setBusy(btn, true);
+  try {
+    const updated = await app.gh.updateRepoVisibility(app.repo, nextPrivate);
+    app.repoIsPrivate = updated?.private !== false;
+    renderSettings();
+    notify(t('wsVisUpdated'));
+  } catch (err) {
+    notify(errorText(err), true);
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
+$('#demoModeBtn')?.addEventListener('click', () => enterDemoMode());
+$('#demoConnectBtn')?.addEventListener('click', () => {
+  logout();
+  setTimeout(() => $('#tokenInput')?.focus(), 100);
+});
+
 $('#setupBtn').addEventListener('click', (e) => runSetup(e.currentTarget));
 $('#setupCancel').addEventListener('click', logout);
 
@@ -2500,7 +3079,7 @@ $$('.tab[data-panel]').forEach((tab) => tab.addEventListener('click', () => show
 $('#logoutBtn').addEventListener('click', logout);
 $('#forgetBtn').addEventListener('click', () => { logout(); notify(t('forgotNotice')); });
 
-/* Projects Home & New Project modal */
+/* Projects Home, Import JSON & New Project modal */
 $('#projectSearch')?.addEventListener('input', renderFilteredProjects);
 $$('#projectFilter .fchip').forEach((chip) => {
   chip.addEventListener('click', () => {
@@ -2509,6 +3088,36 @@ $$('#projectFilter .fchip').forEach((chip) => {
     app.projectFilter = chip.dataset.filter || 'all';
     renderFilteredProjects();
   });
+});
+
+$('#importProjectBtn')?.addEventListener('click', () => $('#importProjectFile')?.click());
+$('#importProjectFile')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || typeof parsed !== 'object' || (!parsed.appName && !parsed.packageName)) {
+      throw new Error(t('importInvalid'));
+    }
+    const cleanName = String(parsed.appName || parsed.packageName || 'Imported App').trim().slice(0, 40);
+    const cleanPkg = isValidPackageName(parsed.packageName) ? parsed.packageName : suggestPackageName(cleanName);
+    const imported = {
+      ...parsed,
+      id: makeProjectSlug(`${cleanPkg}-${Date.now().toString(36).slice(-4)}`),
+      appName: cleanName,
+      packageName: cleanPkg,
+      isDraft: true,
+      hasSavedKey: false,
+      lastBuildId: null,
+      updatedAt: new Date().toISOString(),
+    };
+    await persistDraftToRepo(imported);
+    notify(t('importSuccess', { name: imported.appName }));
+    openProjectWorkspace(imported, 'source');
+  } catch (err) {
+    notify(err?.message || t('importInvalid'), true);
+  }
 });
 
 $('#newProjectBtn')?.addEventListener('click', () => {
@@ -2545,6 +3154,7 @@ $('#newProjectForm')?.addEventListener('submit', async (e) => {
     url: '',
     html: source === 'html' ? HTML_STARTER_TEMPLATES.bio : '',
     outputFormat: 'apk',
+    buildVariant: 'release',
     permissions: { ...DEFAULT_PERMISSIONS },
     themeColor: '#2563eb',
     splashEnabled: true,
@@ -2555,8 +3165,12 @@ $('#newProjectForm')?.addEventListener('submit', async (e) => {
     exitConfirm: true,
     cleanUserAgent: false,
     r8Shrink: false,
+    abiSplit: false,
     orientation: 'auto',
     externalLinks: 'in_app',
+    offlineMode: 'card',
+    allowedDomains: [],
+    bottomNavStyle: 'classic',
     bridgeEnabled: true,
     appLock: 'none',
     bottomNav: [],
@@ -2577,6 +3191,7 @@ $('#wsCloneBtn')?.addEventListener('click', () => {
   if (app.activeProject) duplicateProject(snapshotFormAsDraft(app.activeProject));
 });
 $$('.ws-subtab').forEach((btn) => btn.addEventListener('click', () => showWorkspaceSubtab(btn.dataset.ws)));
+$$('#kitSubtabs .ksub-btn').forEach((btn) => btn.addEventListener('click', () => showKitSubtab(btn.dataset.kit)));
 
 $('#repoSyncRebuildBtn')?.addEventListener('click', () => {
   if (!app.activeProject) return;
@@ -2592,9 +3207,29 @@ $$('[data-tpl]').forEach((btn) => {
     const key = btn.dataset.tpl;
     if (HTML_STARTER_TEMPLATES[key]) {
       $('#htmlInput').value = HTML_STARTER_TEMPLATES[key];
+      setPreviewMode('app');
       updatePhonePreview();
     }
   });
+});
+
+$('#openHtmlEditorBtn')?.addEventListener('click', openHtmlStudioModal);
+$('#htmlEditorCloseBtn')?.addEventListener('click', () => closeHtmlStudioModal(false));
+$('#htmlEditorOverlay')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeHtmlStudioModal(false);
+});
+$('#htmlStudioInput')?.addEventListener('input', () => {
+  clearTimeout(openHtmlStudioModal.timer);
+  openHtmlStudioModal.timer = setTimeout(() => {
+    renderBlobIntoFrame($('#htmlStudioFrame'), 'studioBlobUrl', $('#htmlStudioInput').value);
+  }, 180);
+});
+$('#htmlEditorRefreshBtn')?.addEventListener('click', () => {
+  renderBlobIntoFrame($('#htmlStudioFrame'), 'studioBlobUrl', $('#htmlStudioInput')?.value || '');
+});
+$('#htmlEditorApplyBtn')?.addEventListener('click', () => {
+  closeHtmlStudioModal(true);
+  setPreviewMode('app');
 });
 
 $('#addNavTabBtn')?.addEventListener('click', () => addBottomNavRow());
@@ -2615,7 +3250,7 @@ $('#iconInput')?.addEventListener('change', async (e) => {
   }
 });
 
-['#appName', '#urlInput', '#htmlInput', '#themeColor', '#splashBgColor', '#splashBox', '#iconBgColor', '#iconPadding', '#iconShape']
+['#appName', '#urlInput', '#htmlInput', '#themeColor', '#splashBgColor', '#splashBox', '#iconBgColor', '#iconPadding', '#iconShape', '#bottomNavStyleSelect']
   .forEach((sel) => $(sel)?.addEventListener('input', updatePhonePreview));
 
 $('#repoSelect').addEventListener('change', (e) => {
@@ -2657,6 +3292,10 @@ $('#saveDraftBtn')?.addEventListener('click', async (e) => {
   }
 });
 
+$('#openAuditBtn')?.addEventListener('click', () => {
+  showWorkspaceSubtab('kit', 'export');
+});
+
 $('#buildForm').addEventListener('input', (e) => {
   e.target?.classList?.remove('field-invalid');
 });
@@ -2666,6 +3305,10 @@ $('#buildForm').addEventListener('change', (e) => {
 
 $('#buildForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (app.demoMode || !app.gh) {
+    notify(t('demoCloudNotice'));
+    return;
+  }
   const err = $('#buildError');
   err.textContent = '';
   $$('.field-invalid').forEach((el) => el.classList.remove('field-invalid'));
@@ -2679,7 +3322,7 @@ $('#buildForm').addEventListener('submit', async (e) => {
     hidePushModal();
     clearUpdateMode();
     notify(t('buildStarted'));
-    showWorkspaceSubtab('kit');
+    showWorkspaceSubtab('kit', 'releases');
     await refreshHistory();
     watchBuild(id, runLabel);
   } catch (error) {
@@ -2705,10 +3348,12 @@ $('#buildForm').addEventListener('submit', async (e) => {
   }
 });
 
-/* Play Store Kit & Developer Verification Files */
+/* Play Store Kit, Developer Verification, Export ZIP/JSON, Badge & Audit */
 $('#featureTaglineInput')?.addEventListener('input', () => refreshStoreKitTools());
 $('#privacyEmailInput')?.addEventListener('input', () => refreshStoreKitTools());
 $('#devSha256Input')?.addEventListener('input', () => refreshStoreKitTools());
+$('#badgeRepoInput')?.addEventListener('input', () => refreshBadgeGenerator());
+$('#auditRefreshBtn')?.addEventListener('click', () => renderAuditChecklist());
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -2789,6 +3434,233 @@ $('#dlAppAdsBtn')?.addEventListener('click', () => {
   if (val) downloadBlob(new Blob([val], { type: 'text/plain;charset=utf-8' }), 'app-ads.txt');
 });
 
+$('#exportStudioZipBtn')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  setBusy(btn, true);
+  try {
+    const draft = snapshotFormAsDraft(app.activeProject);
+    const pkg = isValidPackageName(draft.packageName) ? draft.packageName : suggestPackageName(draft.appName || 'App');
+    const webFiles = new Map();
+    if (draft.source === 'html' && draft.html?.trim()) {
+      webFiles.set('index.html', ENC.encode(draft.html));
+    }
+    let iconBytes = null;
+    if (app.loadedIconImg) {
+      const res = await renderAdaptiveIconPngBytes(512).catch(() => null);
+      if (res?.bytes) iconBytes = res.bytes;
+    }
+    const projectFiles = generateProject(
+      {
+        appName: draft.appName || 'My App',
+        packageName: pkg,
+        versionName: VERSION_RE.test(draft.versionName || '') ? draft.versionName : '1.0.0',
+        versionCode: draft.versionCode || 1,
+        minSdk: ALLOWED_MIN_SDK.includes(draft.minSdk) ? draft.minSdk : 24,
+        startUrl: draft.source === 'website' && isValidWebsiteUrl(draft.url) ? draft.url : null,
+        icon: iconBytes,
+        permissions: draft.permissions,
+        themeColor: draft.themeColor,
+        splashEnabled: draft.splashEnabled,
+        splashBgColor: draft.splashBgColor,
+        fullscreen: draft.fullscreen,
+        pullToRefresh: draft.pullToRefresh,
+        pinchZoom: draft.pinchZoom,
+        exitConfirm: draft.exitConfirm,
+        orientation: draft.orientation,
+        externalLinks: draft.externalLinks,
+        allowedDomains: draft.allowedDomains,
+        offlineMode: draft.offlineMode,
+        offlineMessage: draft.offlineMessage,
+        bottomNavStyle: draft.bottomNavStyle,
+        bottomNav: draft.bottomNav,
+        bridgeEnabled: draft.bridgeEnabled,
+        appLock: draft.appLock,
+        deepLinkScheme: draft.deepLinkScheme,
+        deepLinkHost: draft.deepLinkHost,
+        updateFeedUrl: draft.updateFeedUrl,
+        remoteConfigUrl: draft.remoteConfigUrl,
+        otaBundleUrl: draft.otaBundleUrl,
+        customCss: draft.customCss,
+        customJs: draft.customJs,
+        cleanUserAgent: draft.cleanUserAgent,
+        r8Shrink: draft.r8Shrink,
+        abiSplit: draft.abiSplit,
+        admobAppId: ADMOB_APP_RE.test(draft.admobAppId || '') ? draft.admobAppId : '',
+        admobBannerId: ADMOB_UNIT_RE.test(draft.admobBannerId || '') ? draft.admobBannerId : '',
+        admobInterstitialId: ADMOB_UNIT_RE.test(draft.admobInterstitialId || '') ? draft.admobInterstitialId : '',
+      },
+      webFiles,
+    );
+    const zipBytes = buildZipArchive(projectFiles);
+    const slug = makeProjectSlug(draft.appName || pkg || 'android-app');
+    downloadBlob(new Blob([zipBytes], { type: 'application/zip' }), `${slug}-android-studio.zip`);
+    notify(t('zipExportedNotice'));
+  } catch (err) {
+    notify(errorText(err), true);
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
+$('#exportProjectJsonBtn')?.addEventListener('click', () => {
+  const draft = snapshotFormAsDraft(app.activeProject);
+  const clean = {
+    ...draft,
+    keystoreBytes: undefined,
+    keystorePass: undefined,
+    keyPass: undefined,
+    archiveFile: undefined,
+  };
+  const slug = makeProjectSlug(draft.appName || draft.packageName || 'project');
+  downloadBlob(
+    new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json;charset=utf-8' }),
+    `${slug}-ghbuilder.json`,
+  );
+});
+
+$('#copyBadgeMdBtn')?.addEventListener('click', async () => {
+  const repoVal = $('#badgeRepoInput')?.value?.trim() || 'owner/repo';
+  const panelUrl = window.location.href.split('?')[0];
+  const { markdown } = generateGhbuilderBadgeMarkdown({ repo: repoVal, panelUrl });
+  $('#badgeOutput').value = markdown;
+  if (await copyText(markdown)) notify(t('ksCopied'));
+});
+
+$('#copyBadgeHtmlBtn')?.addEventListener('click', async () => {
+  const repoVal = $('#badgeRepoInput')?.value?.trim() || 'owner/repo';
+  const panelUrl = window.location.href.split('?')[0];
+  const { html } = generateGhbuilderBadgeMarkdown({ repo: repoVal, panelUrl });
+  $('#badgeOutput').value = html;
+  if (await copyText(html)) notify(t('ksCopied'));
+});
+
+$('#createPublicRepoBtn')?.addEventListener('click', async (e) => {
+  if (app.demoMode || !app.gh || !app.user) return notify(t('demoCloudNotice'), true);
+  const nameRaw = ($('#pubRepoNameInput')?.value || '').trim();
+  const repoSlug = makeProjectSlug(nameRaw || 'my-android-app');
+  if (!nameRaw || !/^[A-Za-z0-9._-]{1,80}$/.test(repoSlug)) {
+    return notify(t('pubRepoInvalidName'), true);
+  }
+  const visVal = $('#pubRepoVisSelect')?.value || 'public';
+  const isPrivate = visVal === 'private';
+  const description = ($('#pubRepoDescInput')?.value || '').trim();
+  const btn = e.currentTarget;
+  const resultBox = $('#pubRepoResult');
+  if (resultBox) {
+    resultBox.hidden = true;
+    resultBox.replaceChildren();
+  }
+  setBusy(btn, true);
+  try {
+    const targetFull = `${app.user.login}/${repoSlug}`;
+    const existing = await app.gh.getRepo(targetFull);
+    if (existing) {
+      throw new Error(t('pubRepoExists', { repo: targetFull }));
+    }
+    const created = await app.gh.createRepo(repoSlug, {
+      isPrivate,
+      description: description || 'Android app built with GHbuilder Action',
+    });
+    const draft = snapshotFormAsDraft(app.activeProject);
+    const pkg = isValidPackageName(draft.packageName) ? draft.packageName : suggestPackageName(draft.appName || repoSlug);
+    const panelUrl = window.location.href.split('?')[0];
+    let iconBytes = null;
+    if (app.loadedIconImg) {
+      const res = await renderAdaptiveIconPngBytes(512).catch(() => null);
+      if (res?.bytes) iconBytes = res.bytes;
+    }
+    const bundle = generatePublicRepoBundle({
+      repoFullName: created.full_name,
+      appName: draft.appName || repoSlug,
+      packageName: pkg,
+      versionName: VERSION_RE.test(draft.versionName || '') ? draft.versionName : '1.0.0',
+      versionCode: draft.versionCode || 1,
+      minSdk: ALLOWED_MIN_SDK.includes(draft.minSdk) ? draft.minSdk : 24,
+      startUrl: draft.source === 'website' && isValidWebsiteUrl(draft.url) ? draft.url : '',
+      html: draft.source === 'html' ? draft.html : '',
+      icon: iconBytes,
+      permissions: draft.permissions,
+      themeColor: draft.themeColor,
+      splashEnabled: draft.splashEnabled,
+      splashBgColor: draft.splashBgColor,
+      fullscreen: draft.fullscreen,
+      pullToRefresh: draft.pullToRefresh,
+      pinchZoom: draft.pinchZoom,
+      exitConfirm: draft.exitConfirm,
+      orientation: draft.orientation,
+      externalLinks: draft.externalLinks,
+      allowedDomains: draft.allowedDomains,
+      offlineMode: draft.offlineMode,
+      offlineMessage: draft.offlineMessage,
+      bottomNavStyle: draft.bottomNavStyle,
+      bottomNav: draft.bottomNav,
+      bridgeEnabled: draft.bridgeEnabled,
+      appLock: draft.appLock,
+      deepLinkScheme: draft.deepLinkScheme,
+      deepLinkHost: draft.deepLinkHost,
+      updateFeedUrl: draft.updateFeedUrl,
+      remoteConfigUrl: draft.remoteConfigUrl,
+      otaBundleUrl: draft.otaBundleUrl,
+      customCss: draft.customCss,
+      customJs: draft.customJs,
+      cleanUserAgent: draft.cleanUserAgent,
+      r8Shrink: draft.r8Shrink,
+      abiSplit: draft.abiSplit,
+      admobAppId: ADMOB_APP_RE.test(draft.admobAppId || '') ? draft.admobAppId : '',
+      admobBannerId: ADMOB_UNIT_RE.test(draft.admobBannerId || '') ? draft.admobBannerId : '',
+      admobInterstitialId: ADMOB_UNIT_RE.test(draft.admobInterstitialId || '') ? draft.admobInterstitialId : '',
+      outputFormat: draft.outputFormat,
+      buildVariant: draft.buildVariant,
+      description,
+      panelUrl,
+    });
+    const add = new Map();
+    for (const [path, content] of bundle.files) {
+      add.set(path, content instanceof Uint8Array ? content : ENC.encode(String(content)));
+    }
+    await app.gh.commitFiles(created.full_name, created.default_branch || 'main', {
+      add,
+      message: 'Add GHbuilder Android project, README badge & GitHub Actions workflow',
+    });
+
+    if ($('#badgeRepoInput')) $('#badgeRepoInput').value = created.full_name;
+    refreshBadgeGenerator();
+
+    if (resultBox) {
+      const msg = document.createElement('strong');
+      msg.textContent = t('pubRepoSuccess', { repo: created.full_name });
+      const links = document.createElement('div');
+      links.className = 'pub-repo-links';
+
+      const repoHref = `https://github.com/${created.full_name}`;
+      if (SAFE_LINK.test(repoHref)) {
+        const repoLink = document.createElement('a');
+        repoLink.className = 'btn btn-outline btn-sm';
+        repoLink.href = repoHref;
+        repoLink.target = '_blank';
+        repoLink.rel = 'noopener noreferrer';
+        repoLink.textContent = created.full_name;
+        links.appendChild(repoLink);
+
+        const actionsLink = document.createElement('a');
+        actionsLink.className = 'btn btn-primary btn-sm';
+        actionsLink.href = `${repoHref}/actions`;
+        actionsLink.target = '_blank';
+        actionsLink.rel = 'noopener noreferrer';
+        actionsLink.textContent = 'GitHub Actions →';
+        links.appendChild(actionsLink);
+      }
+      resultBox.append(msg, links);
+      resultBox.hidden = false;
+    }
+    notify(t('pubRepoSuccess', { repo: created.full_name }));
+  } catch (err) {
+    notify(setupErrorText(err), true);
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
 $('#wsKeystoreBtn')?.addEventListener('click', () => {
   if (app.activeProject) openKeystoreModal(app.activeProject);
 });
@@ -2799,7 +3671,7 @@ $('#wsRenamePkgBtn')?.addEventListener('click', () => {
 $('#refreshApps').addEventListener('click', () => refreshApps().catch((e) => notify(errorText(e), true)));
 $('#refreshHistory').addEventListener('click', () => refreshHistory().catch((e) => notify(errorText(e), true)));
 
-/* QR, Keystore & Archive confirmation modals */
+/* QR, Keystore, HTML Studio & Archive confirmation modals */
 $('#confirmArchiveCloseBtn')?.addEventListener('click', closeArchiveConfirmModal);
 $('#confirmArchiveCancelBtn')?.addEventListener('click', closeArchiveConfirmModal);
 $('#confirmArchiveOverlay')?.addEventListener('click', (e) => {
@@ -2831,6 +3703,7 @@ $('#keystoreOverlay')?.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (!$('#htmlEditorOverlay')?.hidden) closeHtmlStudioModal(false);
     if (!$('#confirmArchiveOverlay')?.hidden) closeArchiveConfirmModal();
     if (!$('#keystoreOverlay')?.hidden) closeKeystoreModal();
     if (!$('#qrOverlay')?.hidden) closeQrModal();
@@ -2881,6 +3754,7 @@ async function boot() {
     app.gh = gh;
     app.user = user;
     app.repo = info.full_name;
+    app.repoIsPrivate = info.private !== false;
     app.branch = info.default_branch || 'main';
     await afterConnect();
   } catch (err) {

@@ -1,12 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  auditProjectReadiness,
   buildQrMatrix,
+  buildZipArchive,
   generateAppAdsTxt,
   generateAssetLinksJson,
+  generateGhbuilderBadgeMarkdown,
   generatePrivacyPolicy,
+  generatePublicRepoBundle,
+  GHBRIDGE_SNIPPETS,
   HTML_STARTER_TEMPLATES,
+  translateBuildAnnotation,
 } from '../js/studio-kit.js';
+import { isZip } from '../js/validate.js';
 
 test('buildQrMatrix generates valid square finder patterns for GitHub release URLs', () => {
   const url = 'https://github.com/octocat/ghbuilder-studio/releases/download/build-123456/app-release.apk';
@@ -39,9 +46,10 @@ test('generatePrivacyPolicy accurately reflects enabled permissions and SDKs', (
   assert.match(res.html, /mailto:privacy@demo\.com/);
 });
 
-test('starter HTML templates include viewport meta and non-empty markup', () => {
-  for (const key of ['bio', 'business', 'utility']) {
-    assert.ok(HTML_STARTER_TEMPLATES[key].includes('viewport'));
+test('starter HTML templates include all 7 templates with viewport meta', () => {
+  for (const key of ['bio', 'business', 'utility', 'news', 'radio', 'quiz', 'portfolio']) {
+    assert.ok(HTML_STARTER_TEMPLATES[key], `Missing template ${key}`);
+    assert.ok(HTML_STARTER_TEMPLATES[key].includes('viewport'), `Missing viewport in ${key}`);
   }
 });
 
@@ -61,3 +69,91 @@ test('developer verification generators emit valid assetlinks.json and app-ads.t
   const adsFallback = generateAppAdsTxt({});
   assert.equal(adsFallback.trim(), 'google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0');
 });
+
+test('buildZipArchive emits valid PKZIP bytes with central directory and EOCD', () => {
+  const bytes = buildZipArchive(new Map([
+    ['app/build.gradle', 'plugins {}'],
+    ['README.md', new TextEncoder().encode('# App')],
+  ]));
+  assert.equal(isZip(bytes), true);
+  const text = new TextDecoder().decode(bytes);
+  assert.ok(text.includes('app/build.gradle'));
+  assert.ok(text.includes('README.md'));
+  const eocdOffset = bytes.length - 22;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.equal(dv.getUint32(eocdOffset, true), 0x06054b50);
+  assert.equal(dv.getUint16(eocdOffset + 8, true), 2);
+});
+
+test('auditProjectReadiness scores Play Store readiness accurately', () => {
+  const ready = auditProjectReadiness({
+    appName: 'Brand Shop',
+    packageName: 'com.brand.shop',
+    source: 'website',
+    url: 'https://brand.shop',
+    outputFormat: 'aab',
+    signingMode: 'auto',
+    minSdk: 24,
+    r8Shrink: true,
+    privacyEmail: 'dev@brand.shop',
+    deepLinkHost: 'brand.shop',
+  }, { hasLoadedIcon: true, hasSha256: true });
+  assert.equal(ready.score, 100);
+  assert.equal(ready.passed, ready.total);
+
+  const weak = auditProjectReadiness({
+    appName: '',
+    packageName: 'com.example.demo',
+    source: 'website',
+    url: '',
+    outputFormat: 'apk',
+    buildVariant: 'debug',
+  });
+  assert.ok(weak.score < 50);
+});
+
+test('GHBridge snippets, README badge markdown, and build annotation translator work', () => {
+  assert.ok(GHBRIDGE_SNIPPETS.length >= 6);
+  const badge = generateGhbuilderBadgeMarkdown({ repo: 'octocat/Hello-World' });
+  assert.match(badge.markdown, /\?repo=octocat%2FHello-World/);
+  assert.match(badge.html, /<a href=/);
+
+  assert.match(translateBuildAnnotation('Keystore was tampered with, or password was incorrect'), /Keystore/);
+  assert.match(translateBuildAnnotation('java.lang.OutOfMemoryError: Java heap space'), /R8/);
+});
+
+test('generatePublicRepoBundle outputs README badge, self-contained GitHub Action workflow, Android project, config, and HTML fallback', () => {
+  const webBundle = generatePublicRepoBundle({
+    repoFullName: 'alice/shop-app',
+    appName: 'Alice Shop',
+    packageName: 'com.alice.shop',
+    startUrl: 'https://shop.alice.dev',
+    outputFormat: 'both',
+    description: 'Official mobile store',
+  });
+  assert.equal(webBundle.workflowPath, '.github/workflows/android-apk.yml');
+  assert.ok(webBundle.files.has('README.md'));
+  assert.ok(webBundle.files.has('.github/workflows/android-apk.yml'));
+  assert.ok(webBundle.files.has('ghbuilder.config.json'));
+  assert.ok(webBundle.files.has('app/build.gradle'));
+  assert.ok(webBundle.files.has('settings.gradle'));
+  assert.ok(webBundle.files.has('app/src/main/AndroidManifest.xml'));
+  assert.equal(webBundle.files.has('web/index.html'), false);
+  assert.match(webBundle.files.get('README.md'), /\?repo=alice%2Fshop-app/);
+  const wfText = webBundle.files.get('.github/workflows/android-apk.yml');
+  assert.doesNotMatch(wfText, /gh-builder-android\/GHbuilder@v1/);
+  assert.match(wfText, /gradle\/actions\/setup-gradle@v4/);
+  assert.match(wfText, /platforms;android-36/);
+  assert.match(wfText, /gradle bundleRelease -PghbNoAbiSplit=true/);
+  assert.match(wfText, /upload-artifact@v4/);
+
+  const htmlBundle = generatePublicRepoBundle({
+    repoFullName: 'alice/notes-app',
+    appName: 'Offline Notes',
+    packageName: 'com.alice.notes',
+    html: '<h1>Hello</h1>',
+  });
+  assert.equal(htmlBundle.files.get('web/index.html'), '<h1>Hello</h1>');
+  assert.equal(new TextDecoder().decode(htmlBundle.files.get('app/src/main/assets/www/index.html')), '<h1>Hello</h1>');
+});
+

@@ -129,13 +129,19 @@ export function createGitHub(token) {
         throw err;
       }
     },
-    async createRepo(name, { description = 'GHbuilder private Android APK workspace' } = {}) {
+    async createRepo(name, { description = 'GHbuilder Android APK workspace', isPrivate = true } = {}) {
       const repo = await request('/user/repos', {
         method: 'POST',
-        body: { name, private: true, auto_init: true, description },
+        body: { name, private: Boolean(isPrivate), auto_init: true, description },
       });
       await sleep(1200);
       return repo;
+    },
+    async updateRepoVisibility(repo, isPrivate) {
+      return request(`/repos/${repo}`, {
+        method: 'PATCH',
+        body: { private: Boolean(isPrivate) },
+      });
     },
     listRepos: () =>
       request('/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member'),
@@ -195,6 +201,14 @@ export function createGitHub(token) {
       try {
         const data = await request(`/repos/${repo}/actions/runs/${runId}/jobs`);
         return data.jobs ?? [];
+      } catch {
+        return [];
+      }
+    },
+    async getJobAnnotations(repo, jobId) {
+      try {
+        const data = await request(`/repos/${repo}/check-runs/${jobId}/annotations`);
+        return Array.isArray(data) ? data : [];
       } catch {
         return [];
       }

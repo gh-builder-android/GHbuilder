@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   ARCHIVE_RETENTION_DAYS, ARCHIVE_RETENTION_MS, getArchiveStatus, partitionArchivedItems,
   isPng, isSafeBranch, isValidPackageName, isValidWebsiteUrl, isZip,
-  makeRunLabel, normalizeHexColor, normalizeRepoPath, normalizeVersionCode, parseGithubRepoRef,
+  makeRunLabel, normalizeAllowedDomains, normalizeBottomNavStyle, normalizeBuildVariant,
+  normalizeHexColor, normalizeHttpsOptionalUrl, normalizeOfflineMode, normalizeRepoPath,
+  normalizeVersionCode, parseGithubRepoRef,
 } from '../js/validate.js';
 
 test('package names', () => {
@@ -90,5 +92,25 @@ test('15-day archive retention status and automatic expiry partitioning', () => 
   const partitioned = partitionArchivedItems(items, start + ARCHIVE_RETENTION_MS);
   assert.deepEqual(partitioned.active.map((x) => x.id), ['keep-me']);
   assert.deepEqual(partitioned.expired.map((x) => x.id), ['auto-delete-me']);
+});
+
+test('allowed domains, nav styles, offline modes, build variants, and optional URLs', () => {
+  assert.deepEqual(
+    normalizeAllowedDomains('https://auth.example.com:8443/login, *.cdn.example.net, invalid, AUTH.example.com'),
+    ['auth.example.com', '*.cdn.example.net'],
+  );
+  assert.equal(normalizeAllowedDomains('http://localhost:3000').length, 0);
+
+  assert.equal(normalizeBottomNavStyle('floating'), 'floating');
+  assert.equal(normalizeBottomNavStyle('weird'), 'classic');
+
+  assert.equal(normalizeOfflineMode('cache_first'), 'cache_first');
+  assert.equal(normalizeOfflineMode('other'), 'card');
+
+  assert.equal(normalizeBuildVariant('debug'), 'debug');
+  assert.equal(normalizeBuildVariant('other'), 'release');
+
+  assert.equal(normalizeHttpsOptionalUrl('https://cdn.example.com/ota.json'), 'https://cdn.example.com/ota.json');
+  assert.equal(normalizeHttpsOptionalUrl('javascript:alert(1)'), '');
 });
 

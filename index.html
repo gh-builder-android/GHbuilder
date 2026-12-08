@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://avatars.githubusercontent.com; frame-src blob:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
 
   <title>GHbuilder — Free Cloud Android APK Studio on GitHub</title>
   <meta name="description" content="Create, design, preview, and build signed Android APKs & Play Store AAB bundles from any website URL, HTML, ZIP archive, or GitHub repository." />
@@ -61,8 +61,8 @@
   }
   </script>
 
-  <link rel="stylesheet" href="css/styles.css?v=13" />
-  <script type="module" src="js/app.js?v=13"></script>
+  <link rel="stylesheet" href="css/styles.css?v=14" />
+  <script type="module" src="js/app.js?v=14"></script>
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skipLink">Skip to content</a>
@@ -137,21 +137,14 @@
       </div>
     </section>
 
-    <!-- ১. লগইন ও পরিচিতি -->
+    <!-- ১. অ্যানিমেশন-প্রথম ল্যান্ডিং ও লগইন -->
     <section id="loginScreen" class="login-grid" aria-labelledby="loginTitle" hidden>
       <div class="login-hero">
-        <div class="hero-top stagger-item stagger-1">
-          <p class="eyebrow" data-i18n="heroEyebrow">Open-Source · Zero-Server Cloud APK Studio</p>
-          <h1 id="loginTitle" class="hero-title" data-i18n="heroHeadline">Turn any Website, ZIP, or GitHub Repo into a Play-Ready Android APK</h1>
-          <p class="hero-sub" data-i18n="heroSub">No hidden servers, no upload limits, and no subscriptions. Your browser compiles directly inside your own private GitHub repository with persistent release signing.</p>
-        </div>
-
-        <!-- Interactive Live Showcase: Build Flow & Web-to-App Morph (English product showcase) -->
-        <div id="heroPipeline" class="card hero-pipeline stagger-item stagger-2" aria-labelledby="pipelineHeading">
+        <div id="heroPipeline" class="card hero-pipeline stagger-item stagger-1">
           <div class="pipe-header">
             <div class="pipe-header-copy">
-              <h2 id="pipelineHeading" class="pipe-title">Website &amp; Code to Android App</h2>
-              <p class="pipe-sub">Automated cloud pipeline from source to release-signed APK</p>
+              <h1 id="loginTitle" class="pipe-title">Website &amp; Code to Android App</h1>
+              <p class="pipe-sub">Animated cloud build pipeline — zero server, signed APK &amp; AAB</p>
             </div>
             <div class="pipe-view-tabs" role="tablist" aria-label="Animation view">
               <button type="button" class="pipe-view-btn is-active" role="tab" aria-selected="true" data-pipeview="flow">Build Flow</button>
@@ -289,101 +282,12 @@
             </div>
           </div>
         </div>
-
-        <!-- কীভাবে কাজ করে: ৩ ধাপের সহজ গাইড -->
-        <div class="howto-card card stagger-item stagger-2" aria-labelledby="howtoHeading">
-          <h2 id="howtoHeading" class="howto-title" data-i18n="howItWorksTitle">From Source to Signed APK in 3 Transparent Steps</h2>
-          <div class="howto-steps">
-            <div class="howto-step">
-              <span class="howto-num" aria-hidden="true">01</span>
-              <div class="howto-copy">
-                <strong data-i18n="step1Title">1. Connect Your Private Token</strong>
-                <p class="hint" data-i18n="step1Desc">Create a Classic Token on GitHub (scopes pre-filled). Your browser sets up a private ghbuilder-studio repo automatically.</p>
-              </div>
-            </div>
-            <div class="howto-step">
-              <span class="howto-num" aria-hidden="true">02</span>
-              <div class="howto-copy">
-                <strong data-i18n="step2Title">2. Design &amp; Configure Visually</strong>
-                <p class="hint" data-i18n="step2Desc">Drop a ZIP, website URL, HTML, or repo — customize adaptive icons, splash screen, permissions, and bottom navigation.</p>
-              </div>
-            </div>
-            <div class="howto-step">
-              <span class="howto-num" aria-hidden="true">03</span>
-              <div class="howto-copy">
-                <strong data-i18n="step3Title">3. Receive Signed APK &amp; AAB</strong>
-                <p class="hint" data-i18n="step3Desc">GitHub Actions builds your release in 5–10 minutes with QR phone install, Keystore backup, and Play Store assets.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="hero-list stagger-item stagger-3">
-          <div class="hero-item">
-            <span class="hero-num" aria-hidden="true">01</span>
-            <div>
-              <strong data-i18n="feat1Title">Zero-Server Privacy Guarantee</strong>
-              <p class="hint" data-i18n="feat1Desc">Your token talks directly from your browser to api.github.com. Nothing is stored on any external server.</p>
-            </div>
-          </div>
-          <div class="hero-item">
-            <span class="hero-num" aria-hidden="true">02</span>
-            <div>
-              <strong data-i18n="feat2Title">Websites, Chunked ZIPs &amp; Native Repos</strong>
-              <p class="hint" data-i18n="feat2Desc">Automatically handles WebView apps, HTML, large chunked ZIPs, Flutter, Capacitor, and Android Gradle projects.</p>
-            </div>
-          </div>
-          <div class="hero-item">
-            <span class="hero-num" aria-hidden="true">03</span>
-            <div>
-              <strong data-i18n="feat3Title">Persistent Release Signing Keys</strong>
-              <p class="hint" data-i18n="feat3Desc">Saves a dedicated .jks keystore per package inside .ghbuilder/keys/ so every v2, v3 update installs smoothly.</p>
-            </div>
-          </div>
-        </div>
       </div>
 
       <div class="card auth-card stagger-item stagger-2">
-        <h2 class="auth-heading" data-i18n="loginCardTitle">Sign In Securely with GitHub Token</h2>
-        <p class="card-lead" data-i18n="loginLead">Your Personal Access Token stays strictly in your browser and connects directly to official GitHub APIs — zero third-party servers ever touch your token or code.</p>
+        <button id="demoModeBtn" class="btn btn-primary btn-block demo-hero-btn" type="button" data-i18n="demoModeBtn">Try Demo Workspace (No Token)</button>
 
-        <!-- টোকেন নিরাপত্তা ও বিশ্বাসের নিশ্চয়তা -->
-        <div class="trust-grid" aria-label="Security guarantees">
-          <div class="trust-row">
-            <span class="trust-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2"/>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-              </svg>
-            </span>
-            <div>
-              <strong data-i18n="trustBrowserTitle">100% Browser-Direct</strong>
-              <span class="hint" data-i18n="trustBrowserDesc">Zero backend database. Requests go straight to api.github.com.</span>
-            </div>
-          </div>
-          <div class="trust-row">
-            <span class="trust-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
-              </svg>
-            </span>
-            <div>
-              <strong data-i18n="trustPrivateTitle">Private Repo Only</strong>
-              <span class="hint" data-i18n="trustPrivateDesc">Code &amp; APKs stay inside your own private ghbuilder-studio repo.</span>
-            </div>
-          </div>
-          <div class="trust-row">
-            <span class="trust-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>
-              </svg>
-            </span>
-            <div>
-              <strong data-i18n="trustOpenTitle">Open-Source &amp; Revocable</strong>
-              <span class="hint" data-i18n="trustOpenDesc">Inspect the code anytime or revoke your token in 1 click on GitHub.</span>
-            </div>
-          </div>
-        </div>
+        <div class="auth-sep" aria-hidden="true"><span data-i18n="orConnectGithub">or sign in with GitHub Token</span></div>
 
         <ol class="token-steps">
           <li data-i18n="tokenStep1">Tap "Create GitHub Classic Token" below and click Generate (only repo + workflow are pre-checked).</li>
@@ -396,7 +300,7 @@
           <div class="perm-explain">
             <strong data-i18n="tokenPermsTitle">Why only these 2 permissions are requested</strong>
             <ul>
-              <li data-i18n="permRepoWhy">repo — Creates and manages only your private ghbuilder-studio workspace and APK releases.</li>
+              <li data-i18n="permRepoWhy">repo — Creates and manages only your ghbuilder-studio workspace and APK releases.</li>
               <li data-i18n="permWorkflowWhy">workflow — Runs GitHub Actions inside your own account to compile signed APK &amp; Play Store AAB files.</li>
             </ul>
           </div>
@@ -409,16 +313,16 @@
               <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" required data-i18n-placeholder="tokenPlaceholder" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
               <button id="tokenVisBtn" class="btn btn-sm input-vis-btn" type="button" data-i18n="tokenShow">Show</button>
             </div>
-            <small class="hint" data-i18n="tokenHint">Paste your Classic Token above. A private build repo will be created automatically on first connect.</small>
+            <small class="hint" data-i18n="tokenHint">Paste your Classic Token. Your official ghbuilder-studio repo is set up automatically.</small>
           </div>
 
-          <details class="advanced-box">
-            <summary data-i18n="advancedRepoToggle">Advanced: Use custom build repo (optional)</summary>
-            <div class="field">
-              <label for="repoInput" data-i18n="repoLabel">Custom build repo</label>
-              <input id="repoInput" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="repoPlaceholder" placeholder="username/ghbuilder-studio" />
+          <fieldset class="field">
+            <legend data-i18n="loginRepoVisLabel">Workspace repository visibility (ghbuilder-studio)</legend>
+            <div class="segmented segmented-2" role="radiogroup">
+              <label><input type="radio" name="wsVisibility" value="private" checked /><span data-i18n="visPrivate">Private (Recommended)</span></label>
+              <label><input type="radio" name="wsVisibility" value="public" /><span data-i18n="visPublic">Public (Open Source)</span></label>
             </div>
-          </details>
+          </fieldset>
 
           <label class="check">
             <input id="rememberBox" type="checkbox" checked />
@@ -450,6 +354,11 @@
           <strong class="mono-text repo-slug" id="repoName"></strong>
         </div>
         <div class="eta-inline" data-i18n="buildTimeBadge">~5–10 min per build</div>
+      </div>
+
+      <div id="demoBanner" class="demo-banner" role="status" hidden>
+        <span data-i18n="demoBannerText">Demo mode active — test previews, HTML studio, &amp; download Android Studio .zip without a token.</span>
+        <button id="demoConnectBtn" class="btn btn-primary btn-sm" type="button" data-i18n="demoConnectBtn">Connect GitHub</button>
       </div>
 
       <nav class="tabs" role="tablist" aria-label="Menu">
@@ -485,6 +394,8 @@
           <div class="panel-head">
             <h2 data-i18n="projectsTitle">My Projects</h2>
             <div class="head-actions">
+              <input id="importProjectFile" type="file" accept=".json,application/json" hidden />
+              <button id="importProjectBtn" class="btn btn-sm" type="button" data-i18n="importProjectBtn">Import</button>
               <button id="refreshApps" class="btn btn-sm" type="button" data-i18n="refresh">Refresh</button>
               <button id="newProjectBtn" class="btn btn-primary btn-sm" type="button" data-i18n="newProjectBtn">+ New Project</button>
             </div>
@@ -601,10 +512,17 @@
                         <button type="button" class="btn btn-sm" data-tpl="bio" data-i18n="tplBio">Link-in-Bio</button>
                         <button type="button" class="btn btn-sm" data-tpl="business" data-i18n="tplBusiness">Business Store</button>
                         <button type="button" class="btn btn-sm" data-tpl="utility" data-i18n="tplUtility">Offline Notes</button>
+                        <button type="button" class="btn btn-sm" data-tpl="news" data-i18n="tplNews">News Feed</button>
+                        <button type="button" class="btn btn-sm" data-tpl="radio" data-i18n="tplRadio">Audio Player</button>
+                        <button type="button" class="btn btn-sm" data-tpl="quiz" data-i18n="tplQuiz">Quiz Game</button>
+                        <button type="button" class="btn btn-sm" data-tpl="portfolio" data-i18n="tplPortfolio">Portfolio</button>
                       </div>
                     </div>
                     <div class="field">
-                      <label for="htmlInput" data-i18n="htmlLabel">HTML code (used as index.html)</label>
+                      <div class="label-with-btn">
+                        <label for="htmlInput" data-i18n="htmlLabel">HTML code (used as index.html)</label>
+                        <button id="openHtmlEditorBtn" class="btn btn-outline btn-sm" type="button" data-i18n="openHtmlEditorBtn">Open Live HTML Studio</button>
+                      </div>
                       <textarea id="htmlInput" name="html" rows="8" spellcheck="false" placeholder="<!doctype html>..."></textarea>
                     </div>
                   </div>
@@ -765,6 +683,20 @@
                         </div>
                       </div>
 
+                      <div class="grid-2 mt-sm">
+                        <div class="field">
+                          <label for="offlineModeSelect" data-i18n="offlineModeLabel">Offline behavior</label>
+                          <select id="offlineModeSelect" name="offlineMode">
+                            <option value="card" data-i18n="offlineModeCard">Show custom Retry card</option>
+                            <option value="cache_first" data-i18n="offlineModeCache">Cache-First offline fallback</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label for="allowedDomainsInput" data-i18n="allowedDomainsLabel">In-app allowed domains (optional)</label>
+                          <input id="allowedDomainsInput" name="allowedDomains" type="text" maxlength="400" spellcheck="false" placeholder="accounts.google.com, cdn.site.com" />
+                        </div>
+                      </div>
+
                       <div class="field mt-sm">
                         <label for="offlineMsgInput" data-i18n="offlineMsgLabel">Offline error message</label>
                         <input id="offlineMsgInput" name="offlineMessage" type="text" maxlength="200" placeholder="Please check your internet connection and tap Retry." />
@@ -785,7 +717,14 @@
 
                     <details class="advanced-box">
                       <summary data-i18n="bottomNavLegend">Native Bottom Navigation Bar (0–5 tabs)</summary>
-                      <div class="advanced-body">
+                      <div class="advanced-body form-section-stack">
+                        <div class="field">
+                          <label for="bottomNavStyleSelect" data-i18n="bottomNavStyleLabel">Navigation bar style</label>
+                          <select id="bottomNavStyleSelect" name="bottomNavStyle">
+                            <option value="classic" data-i18n="navStyleClassic">Classic Bottom Bar</option>
+                            <option value="floating" data-i18n="navStyleFloating">Floating Pill Bar</option>
+                          </select>
+                        </div>
                         <div id="bottomNavRows" class="nav-rows"></div>
                         <button id="addNavTabBtn" class="btn btn-sm" type="button" data-i18n="addNavTabBtn">+ Add Tab</button>
                       </div>
@@ -794,7 +733,7 @@
                     <details class="advanced-box">
                       <summary data-i18n="proHooksLegend">WebView Pro, JS Bridge &amp; Security (Optional)</summary>
                       <div class="advanced-body form-section-stack">
-                        <label class="perm-chip"><input type="checkbox" id="bridgeBox" name="bridgeEnabled" checked /><span data-i18n="bridgeLabel">Enable window.GHBridge JS API (vibrate, share, toast)</span></label>
+                        <label class="perm-chip"><input type="checkbox" id="bridgeBox" name="bridgeEnabled" checked /><span data-i18n="bridgeLabel">Enable window.GHBridge JS API (vibrate, share, toast, notify)</span></label>
                         <label class="perm-chip"><input type="checkbox" id="appLockBox" name="appLock" /><span data-i18n="appLockLabel">App lock with device PIN / Biometric on launch</span></label>
                         <div class="grid-2">
                           <div class="field">
@@ -806,9 +745,19 @@
                             <input id="deepHostInput" name="deepLinkHost" type="text" placeholder="app.example.com" maxlength="120" spellcheck="false" />
                           </div>
                         </div>
+                        <div class="grid-2">
+                          <div class="field">
+                            <label for="updateFeedInput" data-i18n="updateFeedLabel">In-app update JSON URL (optional)</label>
+                            <input id="updateFeedInput" name="updateFeedUrl" type="url" placeholder="https://example.com/version.json" maxlength="512" />
+                          </div>
+                          <div class="field">
+                            <label for="remoteConfigInput" data-i18n="remoteConfigLabel">Remote Notice / Maintenance JSON URL</label>
+                            <input id="remoteConfigInput" name="remoteConfigUrl" type="url" placeholder="https://example.com/notice.json" maxlength="512" />
+                          </div>
+                        </div>
                         <div class="field">
-                          <label for="updateFeedInput" data-i18n="updateFeedLabel">In-app update JSON URL (optional)</label>
-                          <input id="updateFeedInput" name="updateFeedUrl" type="url" placeholder="https://example.com/version.json" maxlength="512" />
+                          <label for="otaUrlInput" data-i18n="otaBundleLabel">OTA Web Bundle JSON URL (optional live HTML/ZIP update)</label>
+                          <input id="otaUrlInput" name="otaBundleUrl" type="url" placeholder="https://example.com/ota-bundle.json" maxlength="512" />
                         </div>
                         <div class="grid-2">
                           <div class="field">
@@ -843,7 +792,22 @@
                       </div>
                     </fieldset>
 
-                    <label class="perm-chip"><input type="checkbox" id="r8ShrinkBox" name="r8Shrink" /><span data-i18n="r8ShrinkLabel">Optimize &amp; shrink app size with R8 (includes mapping.txt)</span></label>
+                    <div class="grid-2">
+                      <div class="field">
+                        <label for="buildVariantSelect" data-i18n="buildVariantLabel">Build variant</label>
+                        <select id="buildVariantSelect" name="buildVariant">
+                          <option value="release" data-i18n="variantRelease">Release (Signed Production)</option>
+                          <option value="debug" data-i18n="variantDebug">Debug (Fast Test Build)</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <span class="hint" data-i18n="sizeOptsLabel">APK size optimization</span>
+                        <div class="form-section-stack">
+                          <label class="perm-chip"><input type="checkbox" id="r8ShrinkBox" name="r8Shrink" /><span data-i18n="r8ShrinkLabel">Optimize &amp; shrink app size with R8 (includes mapping.txt)</span></label>
+                          <label class="perm-chip"><input type="checkbox" id="abiSplitBox" name="abiSplit" /><span data-i18n="abiSplitLabel">Split APK by CPU ABI (smaller downloads + universal)</span></label>
+                        </div>
+                      </div>
+                    </div>
 
                     <fieldset class="field hairline-top" id="signingBox">
                       <legend data-i18n="signingLegend">Release Signing (APK Key)</legend>
@@ -903,6 +867,7 @@
                     <div class="submit-stack hairline-top">
                       <div class="submit-actions">
                         <button class="btn" type="button" id="saveDraftBtn" data-i18n="saveDraftBtn">Save Draft</button>
+                        <button class="btn" type="button" id="openAuditBtn" data-i18n="runAuditBtn">Store Check</button>
                         <button class="btn btn-primary" type="submit" id="buildSubmit" data-i18n="submit">Build Signed APK</button>
                       </div>
                       <p class="eta-note">
@@ -946,9 +911,10 @@
                       <strong id="previewSplashLabel" class="preview-splash-title">My App</strong>
                     </div>
 
-                    <!-- অ্যাপ ভিউ মোড (ফুলস্ক্রিন কন্টেন্ট সিমুলেশন) -->
+                    <!-- অ্যাপ ভিউ মোড (ফুলস্ক্রিন কন্টেন্ট সিমুলেশন + লাইভ HTML স্যান্ডবক্স) -->
                     <div class="phone-screen phone-screen-app" id="previewScreen" hidden>
-                      <div class="phone-app-canvas">
+                      <iframe id="previewLiveFrame" class="preview-live-frame" sandbox="allow-scripts allow-forms" title="Live HTML preview" hidden></iframe>
+                      <div class="phone-app-canvas" id="previewAppCanvas">
                         <div class="phone-splash-chip" id="previewHeroCard">
                           <canvas id="previewMiniIconCanvas" width="72" height="72" class="preview-app-icon"></canvas>
                           <strong id="previewAppLabel">My App</strong>
@@ -975,10 +941,17 @@
             </div>
           </div>
 
-          <!-- সাব-ট্যাব ৪: রিলিজ, QR ও Play Store / Developer কিট -->
+          <!-- সাব-ট্যাব ৪: রিলিজ, স্টোর কিট, ডেভ ও এক্সপোর্ট (সুশৃঙ্খল সাব-ন্যাভ সহ) -->
           <div id="wsPaneKit" class="ws-pane" hidden>
-            <div class="kit-grid">
-              <!-- প্রজেক্ট রিলিজ ও QR ইনস্টল -->
+            <div class="kit-subtabs" id="kitSubtabs" role="tablist" aria-label="Kit tools">
+              <button type="button" class="ksub-btn is-active" role="tab" aria-selected="true" data-kit="releases" data-i18n="kitTabReleases">Releases</button>
+              <button type="button" class="ksub-btn" role="tab" aria-selected="false" data-kit="store" data-i18n="kitTabStore">Store Kit</button>
+              <button type="button" class="ksub-btn" role="tab" aria-selected="false" data-kit="dev" data-i18n="kitTabDev">Dev &amp; SDK</button>
+              <button type="button" class="ksub-btn" role="tab" aria-selected="false" data-kit="export" data-i18n="kitTabExport">Export &amp; Audit</button>
+            </div>
+
+            <!-- ক. রিলিজ ও বিল্ডস -->
+            <div class="kit-pane" data-kitpane="releases">
               <div class="card">
                 <div class="panel-head">
                   <h2 data-i18n="projectBuildsTitle">Project Releases &amp; Builds</h2>
@@ -993,65 +966,151 @@
                   <p class="muted" data-i18n="emptyHistory">No builds yet.</p>
                 </div>
               </div>
+            </div>
 
-              <!-- Play Store গ্রাফিক্স কিট -->
-              <div class="card">
-                <h2 data-i18n="playKitTitle">Play Store Asset Kit</h2>
-                <div class="kit-tool-stack">
-                  <button id="kitExportIconBtn" class="btn btn-outline btn-block" type="button" data-i18n="exportIcon512Btn">Download 512×512 Icon PNG</button>
+            <!-- খ. প্লে স্টোর গ্রাফিক্স ও প্রাইভেসি কিট -->
+            <div class="kit-pane" data-kitpane="store" hidden>
+              <div class="kit-grid">
+                <div class="card">
+                  <h2 data-i18n="playKitTitle">Play Store Asset Kit</h2>
+                  <div class="kit-tool-stack">
+                    <button id="kitExportIconBtn" class="btn btn-outline btn-block" type="button" data-i18n="exportIcon512Btn">Download 512×512 Icon PNG</button>
 
-                  <div class="field">
-                    <label for="featureTaglineInput" data-i18n="featureTaglineLabel">Feature Graphic Tagline (1024×500)</label>
-                    <input id="featureTaglineInput" type="text" maxlength="72" placeholder="Fast, reliable Android app experience" />
+                    <div class="field">
+                      <label for="featureTaglineInput" data-i18n="featureTaglineLabel">Feature Graphic Tagline (1024×500)</label>
+                      <input id="featureTaglineInput" type="text" maxlength="72" placeholder="Fast, reliable Android app experience" />
+                    </div>
+                    <canvas id="featureCanvas" width="1024" height="500" class="feature-preview-canvas"></canvas>
+                    <button id="kitExportFeatureBtn" class="btn btn-primary btn-block" type="button" data-i18n="exportFeatureBtn">Download 1024×500 Feature PNG</button>
                   </div>
-                  <canvas id="featureCanvas" width="1024" height="500" class="feature-preview-canvas"></canvas>
-                  <button id="kitExportFeatureBtn" class="btn btn-primary btn-block" type="button" data-i18n="exportFeatureBtn">Download 1024×500 Feature PNG</button>
+                </div>
+
+                <div class="card">
+                  <h2 data-i18n="privacyTitle">Privacy Policy Generator</h2>
+                  <div class="field">
+                    <label for="privacyEmailInput" data-i18n="privacyEmailLabel">Developer contact email</label>
+                    <input id="privacyEmailInput" type="email" placeholder="support@example.com" />
+                  </div>
+                  <textarea id="privacyOutput" rows="8" readonly spellcheck="false" class="mt-sm"></textarea>
+                  <div class="row-actions">
+                    <button id="copyPolicyMdBtn" class="btn btn-sm" type="button" data-i18n="copyMdBtn">Copy Markdown</button>
+                    <button id="copyPolicyHtmlBtn" class="btn btn-sm" type="button" data-i18n="copyHtmlBtn">Copy HTML</button>
+                    <button id="downloadPolicyBtn" class="btn btn-primary btn-sm" type="button" data-i18n="downloadPolicyBtn">Download HTML</button>
+                  </div>
                 </div>
               </div>
+            </div>
 
-              <!-- প্রাইভেসি পলিসি জেনারেটর -->
-              <div class="card">
-                <h2 data-i18n="privacyTitle">Privacy Policy Generator</h2>
-                <div class="field">
-                  <label for="privacyEmailInput" data-i18n="privacyEmailLabel">Developer contact email</label>
-                  <input id="privacyEmailInput" type="email" placeholder="support@example.com" />
+            <!-- গ. ডেভেলপার ভেরিফিকেশন ও GHBridge JS SDK প্লেগ্রাউন্ড -->
+            <div class="kit-pane" data-kitpane="dev" hidden>
+              <div class="kit-grid">
+                <div class="card">
+                  <div class="sec-head">
+                    <h2 data-i18n="devFilesTitle">Developer Verification Files</h2>
+                    <p class="hint" data-i18n="devFilesSub">Auto-generated assetlinks.json (App Links) &amp; app-ads.txt (AdMob)</p>
+                  </div>
+                  <div class="kit-tool-stack mt-sm">
+                    <div class="field">
+                      <label for="devSha256Input" data-i18n="sha256InputLabel">Signing SHA-256 fingerprint (auto-filled after first build)</label>
+                      <input id="devSha256Input" type="text" spellcheck="false" placeholder="AA:BB:CC:..." class="mono-text" />
+                    </div>
+                    <div class="field">
+                      <label for="assetLinksOutput" data-i18n="assetLinksLabel">/.well-known/assetlinks.json</label>
+                      <textarea id="assetLinksOutput" rows="5" readonly spellcheck="false"></textarea>
+                    </div>
+                    <div class="row-actions">
+                      <button id="copyAssetLinksBtn" class="btn btn-sm" type="button" data-i18n="copyAssetLinksBtn">Copy JSON</button>
+                      <button id="dlAssetLinksBtn" class="btn btn-primary btn-sm" type="button" data-i18n="downloadAssetLinksBtn">Download assetlinks.json</button>
+                    </div>
+
+                    <div class="field hairline-top">
+                      <label for="appAdsOutput" data-i18n="appAdsLabel">/app-ads.txt (for AdMob publishing)</label>
+                      <input id="appAdsOutput" type="text" readonly spellcheck="false" class="mono-text" />
+                    </div>
+                    <div class="row-actions">
+                      <button id="copyAppAdsBtn" class="btn btn-sm" type="button" data-i18n="copyAppAdsBtn">Copy app-ads.txt</button>
+                      <button id="dlAppAdsBtn" class="btn btn-sm" type="button" data-i18n="downloadAppAdsBtn">Download app-ads.txt</button>
+                    </div>
+                  </div>
                 </div>
-                <textarea id="privacyOutput" rows="8" readonly spellcheck="false" class="mt-sm"></textarea>
-                <div class="row-actions">
-                  <button id="copyPolicyMdBtn" class="btn btn-sm" type="button" data-i18n="copyMdBtn">Copy Markdown</button>
-                  <button id="copyPolicyHtmlBtn" class="btn btn-sm" type="button" data-i18n="copyHtmlBtn">Copy HTML</button>
-                  <button id="downloadPolicyBtn" class="btn btn-primary btn-sm" type="button" data-i18n="downloadPolicyBtn">Download HTML</button>
+
+                <div class="card">
+                  <div class="sec-head">
+                    <h2 data-i18n="sdkPlaygroundTitle">GHBridge JS SDK Playground</h2>
+                    <p class="hint" data-i18n="sdkPlaygroundSub">Copy ready-to-use snippets into your website or HTML code for native Android powers.</p>
+                  </div>
+                  <div id="sdkSnippetsMount" class="sdk-list mt-sm"></div>
                 </div>
               </div>
+            </div>
 
-              <!-- ডেভেলপার ভেরিফিকেশন ফাইল (assetlinks.json ও app-ads.txt) -->
-              <div class="card">
-                <div class="sec-head">
-                  <h2 data-i18n="devFilesTitle">Developer Verification Files</h2>
-                  <p class="hint" data-i18n="devFilesSub">Auto-generated assetlinks.json (App Links) &amp; app-ads.txt (AdMob)</p>
+            <!-- ঘ. পাবলিক রিপো তৈরি, সোর্স এক্সপোর্ট (.zip/.json), GitHub ব্যাজ ও প্লে-স্টোর অডিট -->
+            <div class="kit-pane" data-kitpane="export" hidden>
+              <div class="kit-grid">
+                <div class="card kit-wide" id="publicRepoCard">
+                  <div class="sec-head">
+                    <h2 data-i18n="pubRepoTitle">Create Public App Repo on GitHub</h2>
+                    <p class="hint" data-i18n="pubRepoSub">Publish a ready GitHub repository directly from here — automatically adds the Build with GHbuilder README badge and GitHub Action workflow so builds run right inside that repo.</p>
+                  </div>
+                  <div class="grid-2 mt-sm">
+                    <div class="field">
+                      <label for="pubRepoNameInput" data-i18n="pubRepoNameLabel">New GitHub repository name</label>
+                      <input id="pubRepoNameInput" type="text" placeholder="my-android-app" maxlength="80" spellcheck="false" class="mono-text" />
+                    </div>
+                    <div class="field">
+                      <label for="pubRepoVisSelect" data-i18n="pubRepoVisLabel">Repository visibility</label>
+                      <select id="pubRepoVisSelect">
+                        <option value="public" data-i18n="visPublic">Public (Open Source)</option>
+                        <option value="private" data-i18n="visPrivate">Private</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field mt-sm">
+                    <label for="pubRepoDescInput" data-i18n="pubRepoDescLabel">Description (optional)</label>
+                    <input id="pubRepoDescInput" type="text" maxlength="160" placeholder="Android app built with GHbuilder Action" />
+                  </div>
+                  <div class="row-actions">
+                    <button id="createPublicRepoBtn" class="btn btn-primary" type="button" data-i18n="createPubRepoBtn">Create Repo &amp; Push Action + Badge</button>
+                  </div>
+                  <div id="pubRepoResult" class="pub-repo-result mt-sm" hidden></div>
                 </div>
-                <div class="kit-tool-stack mt-sm">
-                  <div class="field">
-                    <label for="devSha256Input" data-i18n="sha256InputLabel">Signing SHA-256 fingerprint (auto-filled after first build)</label>
-                    <input id="devSha256Input" type="text" spellcheck="false" placeholder="AA:BB:CC:..." class="mono-text" />
+
+                <div class="card">
+                  <div class="sec-head">
+                    <h2 data-i18n="exportStudioTitle">Export Android Studio Source &amp; Backup</h2>
+                    <p class="hint" data-i18n="exportStudioSub">Download the complete Gradle Android Studio .zip or portable .json project backup anytime.</p>
                   </div>
-                  <div class="field">
-                    <label for="assetLinksOutput" data-i18n="assetLinksLabel">/.well-known/assetlinks.json</label>
-                    <textarea id="assetLinksOutput" rows="5" readonly spellcheck="false"></textarea>
-                  </div>
-                  <div class="row-actions">
-                    <button id="copyAssetLinksBtn" class="btn btn-sm" type="button" data-i18n="copyAssetLinksBtn">Copy JSON</button>
-                    <button id="dlAssetLinksBtn" class="btn btn-primary btn-sm" type="button" data-i18n="downloadAssetLinksBtn">Download assetlinks.json</button>
+                  <div class="kit-tool-stack mt-sm">
+                    <button id="exportStudioZipBtn" class="btn btn-primary btn-block" type="button" data-i18n="exportStudioZipBtn">Download Android Studio Project (.zip)</button>
+                    <button id="exportProjectJsonBtn" class="btn btn-outline btn-block" type="button" data-i18n="exportProjectJsonBtn">Export Project Config Backup (.json)</button>
                   </div>
 
-                  <div class="field hairline-top">
-                    <label for="appAdsOutput" data-i18n="appAdsLabel">/app-ads.txt (for AdMob publishing)</label>
-                    <input id="appAdsOutput" type="text" readonly spellcheck="false" class="mono-text" />
+                  <div class="sec-head hairline-top">
+                    <h2 data-i18n="badgeGenTitle">Build with GHbuilder GitHub Badge</h2>
+                    <p class="hint" data-i18n="badgeGenSub">Paste this badge into any open-source README to launch GHbuilder directly for that repository.</p>
                   </div>
-                  <div class="row-actions">
-                    <button id="copyAppAdsBtn" class="btn btn-sm" type="button" data-i18n="copyAppAdsBtn">Copy app-ads.txt</button>
-                    <button id="dlAppAdsBtn" class="btn btn-sm" type="button" data-i18n="downloadAppAdsBtn">Download app-ads.txt</button>
+                  <div class="kit-tool-stack mt-sm">
+                    <div class="field">
+                      <label for="badgeRepoInput" data-i18n="badgeRepoLabel">GitHub repository (owner/name)</label>
+                      <input id="badgeRepoInput" type="text" placeholder="owner/repo" spellcheck="false" class="mono-text" />
+                    </div>
+                    <textarea id="badgeOutput" rows="3" readonly spellcheck="false"></textarea>
+                    <div class="row-actions">
+                      <button id="copyBadgeMdBtn" class="btn btn-sm" type="button" data-i18n="copyBadgeMdBtn">Copy Markdown</button>
+                      <button id="copyBadgeHtmlBtn" class="btn btn-sm" type="button" data-i18n="copyBadgeHtmlBtn">Copy HTML</button>
+                    </div>
                   </div>
+                </div>
+
+                <div class="card">
+                  <div class="panel-head">
+                    <div class="sec-head">
+                      <h2 data-i18n="auditTitle">Pre-Build Readiness Check</h2>
+                      <p class="hint" id="auditScoreText"></p>
+                    </div>
+                    <button id="auditRefreshBtn" class="btn btn-sm" type="button" data-i18n="refresh">Refresh</button>
+                  </div>
+                  <ul id="auditChecklist" class="audit-list mt-sm"></ul>
                 </div>
               </div>
             </div>
@@ -1089,7 +1148,9 @@
             <h2 data-i18n="connection">Connection</h2>
             <p class="muted"><span data-i18n="userLabel">GitHub</span>: <strong class="mono-text" id="settingsUser"></strong></p>
             <p class="muted"><span data-i18n="repoLabelShort">Build repo</span>: <strong class="mono-text" id="settingsRepo"></strong></p>
+            <p class="muted"><span data-i18n="wsVisibilityLabel">Visibility</span>: <strong id="settingsRepoVis">Private</strong></p>
             <div class="row-actions">
+              <button id="toggleRepoVisBtn" class="btn btn-outline" type="button" data-i18n="switchToPublicBtn">Make Public</button>
               <button id="forgetBtn" class="btn" type="button" data-i18n="forgetToken">Remove token from this device</button>
             </div>
           </div>
@@ -1301,6 +1362,29 @@
         </div>
 
         <p class="hint ks-warn" data-i18n="ksWarn">Keep this .jks file and passwords strictly private. If lost, you will not be able to update existing installs or Play Store releases.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- লাইভ HTML স্টুডিও মডাল -->
+  <div id="htmlEditorOverlay" class="push-overlay" role="dialog" aria-modal="true" aria-labelledby="htmlStudioTitle" hidden>
+    <div class="push-card html-studio-card">
+      <div class="ks-head">
+        <div class="ks-heading">
+          <h2 id="htmlStudioTitle" class="ks-title" data-i18n="htmlStudioTitle">Live HTML App Studio</h2>
+          <p class="hint" data-i18n="htmlStudioSub">Edit code &amp; test interactively inside an isolated mobile sandbox.</p>
+        </div>
+        <button id="htmlEditorCloseBtn" class="btn btn-ghost btn-sm ks-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="html-studio-grid">
+        <textarea id="htmlStudioInput" rows="16" spellcheck="false" placeholder="<!doctype html>..."></textarea>
+        <div class="html-studio-preview-wrap">
+          <iframe id="htmlStudioFrame" class="html-studio-frame" sandbox="allow-scripts allow-forms" title="HTML App Studio Live Preview"></iframe>
+        </div>
+      </div>
+      <div class="confirm-actions">
+        <button id="htmlEditorRefreshBtn" class="btn" type="button" data-i18n="refresh">Refresh</button>
+        <button id="htmlEditorApplyBtn" class="btn btn-primary" type="button" data-i18n="htmlStudioApply">Apply &amp; Close</button>
       </div>
     </div>
   </div>

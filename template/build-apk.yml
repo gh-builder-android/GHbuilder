@@ -231,7 +231,7 @@ jobs:
           else
             rm -rf "$WEB_DEST"
             mkdir -p "$WEB_DEST"
-            cp -a "$SRC_DIR"/. "$WEB_DEST"/
+            tar --exclude='.git' --exclude='node_modules' --exclude='.github' -C "$SRC_DIR" -cf - . | tar -C "$WEB_DEST" -xf -
             echo "mode=webview" >> "$GITHUB_OUTPUT"
             echo "target_dir=$BUILD_DIR" >> "$GITHUB_OUTPUT"
             echo "root_dir=$BUILD_DIR" >> "$GITHUB_OUTPUT"
@@ -465,6 +465,7 @@ jobs:
           meta_file, persist_dir = sys.argv[1], sys.argv[2]
           pkg = "default_app"
           out_fmt = "apk"
+          build_var = "release"
           force_pkg = ""
           use_repo_cfg = "no"
           if os.path.isfile(meta_file):
@@ -474,6 +475,8 @@ jobs:
                 pkg = data['packageName']
               if data.get('outputFormat') in ('apk', 'aab', 'both'):
                 out_fmt = data['outputFormat']
+              if data.get('buildVariant') in ('release', 'debug'):
+                build_var = data['buildVariant']
               if data.get('useRepoConfig'):
                 use_repo_cfg = "yes"
               if data.get('forcePackageName') and use_repo_cfg != "yes":
@@ -490,6 +493,7 @@ jobs:
           if env_path:
             with open(env_path, 'a', encoding='utf-8') as ef:
               ef.write(f"OUTPUT_FORMAT={out_fmt}\n")
+              ef.write(f"BUILD_VARIANT={build_var}\n")
               ef.write(f"USE_REPO_CONFIG={use_repo_cfg}\n")
               if force_pkg:
                 ef.write(f"FORCE_PKG={force_pkg}\n")
@@ -700,12 +704,17 @@ jobs:
           export GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8"
 
           OUT_FMT="${OUTPUT_FORMAT:-apk}"
+          BUILD_VAR="${BUILD_VARIANT:-release}"
 
           if [ "$MODE" = "flutter" ]; then
             cd "$TARGET"
             flutter pub get
             if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
-              flutter build apk --release || flutter build apk --debug
+              if [ "$BUILD_VAR" = "debug" ]; then
+                flutter build apk --debug
+              else
+                flutter build apk --release || flutter build apk --debug
+              fi
             fi
             if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
               flutter build appbundle --release
@@ -767,6 +776,10 @@ jobs:
                       dsl.lint.abortOnError = false
                       dsl.lint.checkReleaseBuilds = false
                   } catch (Throwable ignored) {}
+                  if (System.getenv("GHB_BUNDLE_TASK") == "1") {
+                      try { dsl.splits.abi.enable = false } catch (Throwable ignored) {}
+                      try { dsl.splits.density.enable = false } catch (Throwable ignored) {}
+                  }
               } catch (Throwable ignored) {}
           }
 
@@ -835,8 +848,10 @@ jobs:
             invoke_gradle() {
               local bin="$1"
               local task="$2"
+              local extra=()
+              case "$task" in *bundle*|*Bundle*) extra+=(-PghbNoAbiSplit=true) ;; esac
               set +e
-              "$bin" "$task" --init-script "$INIT_GRADLE" --no-daemon --console=plain 2>&1 | tee "$GRAD_LOG"
+              "$bin" "$task" "${extra[@]}" --init-script "$INIT_GRADLE" --no-daemon --console=plain 2>&1 | tee "$GRAD_LOG"
               local rc=${PIPESTATUS[0]}
               set -e
               return "$rc"
@@ -864,27 +879,27 @@ jobs:
             }
 
             if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
-              if [ "$HAS_KS" = "yes" ]; then
+              if [ "$HAS_KS" = "yes" ] && [ "$BUILD_VAR" != "debug" ]; then
                 run_gradle assembleRelease || run_gradle assembleDebug || run_gradle :app:assembleDebug
               else
                 run_gradle assembleDebug || run_gradle :app:assembleDebug || run_gradle assembleRelease
               fi
             fi
             if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
-              run_gradle bundleRelease || run_gradle :app:bundleRelease
+              GHB_BUNDLE_TASK=1 run_gradle bundleRelease || GHB_BUNDLE_TASK=1 run_gradle :app:bundleRelease
             fi
             exit 0
           fi
 
           if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
-            if [ "$HAS_KS" = "yes" ]; then
+            if [ "$HAS_KS" = "yes" ] && [ "$BUILD_VAR" != "debug" ]; then
               gradle -p "$TARGET" assembleRelease --no-daemon --console=plain
             else
               gradle -p "$TARGET" assembleDebug --no-daemon --console=plain
             fi
           fi
           if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
-            gradle -p "$TARGET" bundleRelease --no-daemon --console=plain
+            gradle -p "$TARGET" bundleRelease -PghbNoAbiSplit=true --no-daemon --console=plain
           fi
 
       - name: Publish GitHub release
@@ -914,6 +929,7 @@ jobs:
                 score = 0
                 if 'unaligned' in low: score += 10
                 if 'unsigned' in low: score += 5
+                if 'universal' in low: score -= 3
                 if 'release' in low: score -= 2
                 elif 'debug' in low: score -= 1
                 cands.append((score, fp))

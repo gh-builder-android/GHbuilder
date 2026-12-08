@@ -1,9 +1,11 @@
 /**
  * Android WebView project generator (Web2APK-Pro).
- * Supports live URLs, offline HTML/ZIP bundles, configurable permissions, splash screen,
- * native bottom navigation bar, DownloadManager, exit confirmation, orientation lock,
- * pinch-zoom, external-link policy, custom CSS/JS injection, deep linking, GHBridge JS API,
- * optional PIN/biometric app lock, optional update checker, optional Google AdMob & Firebase Push.
+ * Supports live URLs, offline HTML/ZIP bundles, OTA bundle updates, remote config,
+ * configurable permissions, splash screen, native bottom navigation bar with vector icons,
+ * DownloadManager, predictive back & exit confirmation, orientation lock, pinch-zoom,
+ * smart external-link routing & domain allowlist, target="_blank"/popup handling,
+ * custom CSS/JS injection, deep linking, GHBridge Pro JS API, biometric app lock,
+ * update checker, ABI splits, optional Google AdMob & Firebase Push.
  */
 import {
   ADMOB_APP_RE,
@@ -11,16 +13,29 @@ import {
   ALLOWED_MIN_SDK,
   DEFAULT_PERMISSIONS,
   VERSION_RE,
+  normalizeAllowedDomains,
+  normalizeBottomNavStyle,
   normalizeBottomTabs,
   normalizeDeepLinkHost,
   normalizeDeepLinkScheme,
   normalizeHexColor,
+  normalizeHttpsOptionalUrl,
+  normalizeOfflineMode,
   normalizeOrientation,
   normalizeVersionCode,
-} from './validate.js?v=13';
+} from './validate.js?v=14';
 
 const DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 const ENC = new TextEncoder();
+
+const NAV_VECTOR_PATHS = Object.freeze({
+  home: 'M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z',
+  search: 'M15.5,14H14.71L14.43,13.73C15.41,12.59 16,11.11 16,9.5C16,5.91 13.09,3 9.5,3C5.91,3 3,5.91 3,9.5C3,13.09 5.91,16 9.5,16C11.11,16 12.59,15.41 13.73,14.43L14,14.71V15.5L19,20.49L20.49,19L15.5,14M9.5,14C7.01,14 5,11.99 5,9.5C5,7.01 7.01,5 9.5,5C11.99,5 14,7.01 14,9.5C14,11.99 11.99,14 9.5,14Z',
+  cart: 'M7,18C5.9,18 5.01,18.9 5.01,20C5.01,21.1 5.9,22 7,22C8.1,22 9,21.1 9,20C9,18.9 8.1,18 7,18ZM17,18C15.9,18 15.01,18.9 15.01,20C15.01,21.1 15.9,22 17,22C18.1,22 19,21.1 19,20C19,18.9 18.1,18 17,18ZM7.17,14.75L7.2,14.63L8.1,13H15.55C16.3,13 16.96,12.59 17.3,11.97L21.16,4.96L19.42,4H19.41L18.31,6L15.55,11H8.53L8.4,10.73L6.16,6L5.21,4L4.27,2H1V4H3L6.6,11.59L5.25,14.04C5.09,14.32 5,14.65 5,15C5,16.1 5.9,17 7,17H19V15H7.42C7.29,15 7.17,14.89 7.17,14.75Z',
+  user: 'M12,12C14.21,12 16,10.21 16,8C16,5.79 14.21,4 12,4C9.79,4 8,5.79 8,8C8,10.21 9.79,12 12,12ZM12,14C9.33,14 4,15.34 4,18V20H20V18C20,15.34 14.67,14 12,14Z',
+  news: 'M20,3H4C2.9,3 2,3.9 2,5V19C2,20.1 2.9,21 4,21H20C21.1,21 22,20.1 22,19V5C22,3.9 21.1,3 20,3ZM14,17H6V15H14V17ZM18,13H6V11H18V13ZM18,9H6V7H18V9Z',
+  star: 'M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z',
+});
 
 export function xmlEscape(value) {
   return String(value)
@@ -33,6 +48,20 @@ export function xmlEscape(value) {
 
 function javaString(value) {
   return JSON.stringify(String(value ?? ''));
+}
+
+function buildVectorDrawableXml(pathData) {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="${pathData}" />
+</vector>
+`;
 }
 
 function buildManifestPermissions(perms) {
@@ -82,6 +111,11 @@ function buildBottomNavCode(tabs) {
   };
 }
 
+function buildAllowedDomainsLiteral(domains) {
+  if (!domains.length) return 'new String[0]';
+  return `new String[]{${domains.map((d) => javaString(d)).join(', ')}}`;
+}
+
 /**
  * @param {object} spec
  * @param {Map<string, Uint8Array>} webFiles
@@ -102,17 +136,23 @@ export function generateProject(spec, webFiles) {
   const pinchZoom = spec.pinchZoom !== false;
   const exitConfirm = spec.exitConfirm !== false;
   const openExternal = spec.externalLinks === 'external_browser';
+  const allowedDomains = normalizeAllowedDomains(spec.allowedDomains);
   const orientation = normalizeOrientation(spec.orientation);
   const bridgeEnabled = spec.bridgeEnabled !== false;
   const appLock = spec.appLock === 'biometric' ? 'biometric' : 'none';
   const customCss = String(spec.customCss || '').slice(0, 16000);
   const customJs = String(spec.customJs || '').slice(0, 16000);
+  const offlineMode = normalizeOfflineMode(spec.offlineMode);
   const offlineMessage = String(spec.offlineMessage || '').trim().slice(0, 200) || 'Please check your internet connection and tap Retry.';
-  const updateFeedUrl = String(spec.updateFeedUrl || '').trim().slice(0, 512);
+  const updateFeedUrl = normalizeHttpsOptionalUrl(spec.updateFeedUrl);
+  const remoteConfigUrl = normalizeHttpsOptionalUrl(spec.remoteConfigUrl);
+  const otaBundleUrl = normalizeHttpsOptionalUrl(spec.otaBundleUrl);
   const deepScheme = normalizeDeepLinkScheme(spec.deepLinkScheme);
   const deepHost = normalizeDeepLinkHost(spec.deepLinkHost);
   const bottomTabs = normalizeBottomTabs(spec.bottomNav);
+  const bottomNavStyle = normalizeBottomNavStyle(spec.bottomNavStyle);
   const r8Shrink = Boolean(spec.r8Shrink);
+  const abiSplit = Boolean(spec.abiSplit);
   const cleanUserAgent = Boolean(spec.cleanUserAgent);
 
   const admobAppId = ADMOB_APP_RE.test(String(spec.admobAppId || '').trim())
@@ -171,11 +211,27 @@ android.nonTransitiveRClass=true
     deps.push(`    implementation 'com.google.firebase:firebase-messaging:24.1.0'`);
   }
 
+  const abiSplitBlock = abiSplit
+    ? `
+    if (!isBundleTask) {
+        splits {
+            abi {
+                enable true
+                reset()
+                include 'armeabi-v7a', 'arm64-v8a'
+                universalApk true
+            }
+        }
+    }
+`
+    : '';
+
   put('app/build.gradle', `plugins {
 ${appPlugins}
 }
 
 def ksPath = System.getenv("KS_PATH")
+def isBundleTask = gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") } || project.hasProperty("ghbNoAbiSplit")
 
 android {
     namespace '${pkg}'
@@ -198,7 +254,7 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
-
+${abiSplitBlock}
     signingConfigs {
         release {
             if (ksPath) {
@@ -273,6 +329,7 @@ ${manifestPerms}
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">${admobMeta}
         <activity
             android:name=".MainActivity"
@@ -294,6 +351,10 @@ ${manifestPerms}
     <string name="app_name">${xmlEscape(spec.appName)}</string>
 </resources>
 `);
+
+  for (const [iconKey, pathData] of Object.entries(NAV_VECTOR_PATHS)) {
+    put(`app/src/main/res/drawable/ic_nav_${iconKey}.xml`, buildVectorDrawableXml(pathData));
+  }
 
   if (hasFirebase) {
     put('app/google-services.json', spec.firebaseGoogleServicesJson);
@@ -352,7 +413,7 @@ public class GHFirebaseService extends FirebaseMessagingService {
   const startLiteral = spec.startUrl ?? 'file:///android_asset/www/index.html';
   const navHelper = buildBottomNavCode(bottomTabs);
   const startHost = (() => {
-    try { return startLiteral.startsWith('http') ? new URL(startLiteral).hostname : ''; } catch { return ''; }
+    try { return startLiteral.startsWith('http') ? new URL(startLiteral).hostname.toLowerCase() : ''; } catch { return ''; }
   })();
 
   put(`app/src/main/java/${pkgPath}/MainActivity.java`, `package ${pkg};
@@ -363,18 +424,30 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.camera2.CameraManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Message;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.text.TextUtils;
@@ -382,6 +455,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -405,18 +480,25 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public class MainActivity extends Activity {
     private static final String APP_NAME = ${javaString(spec.appName)};
     private static final String START_URL = ${javaString(startLiteral)};
     private static final String START_HOST = ${javaString(startHost)};
+    private static final String[] ALLOWED_DOMAINS = ${buildAllowedDomainsLiteral(allowedDomains)};
     private static final String THEME_COLOR = ${javaString(themeColor)};
     private static final String SPLASH_BG = ${javaString(splashBg)};
     private static final boolean SPLASH_ENABLED = ${splashEnabled};
@@ -425,17 +507,23 @@ public class MainActivity extends Activity {
     private static final boolean PINCH_ZOOM = ${pinchZoom};
     private static final boolean EXIT_CONFIRM = ${exitConfirm};
     private static final boolean OPEN_EXTERNAL = ${openExternal};
+    private static final boolean BOTTOM_NAV_FLOATING = ${bottomNavStyle === 'floating'};
+    private static final boolean CACHE_FIRST_OFFLINE = ${offlineMode === 'cache_first'};
     private static final boolean ASK_NOTIF = ${Boolean(perms.notifications)};
     private static final boolean BRIDGE_ENABLED = ${bridgeEnabled};
     private static final boolean APP_LOCK_BIO = ${appLock === 'biometric'};
     private static final int CURRENT_VERSION_CODE = ${versionCode};
     private static final String UPDATE_FEED_URL = ${javaString(updateFeedUrl)};
+    private static final String REMOTE_CONFIG_URL = ${javaString(remoteConfigUrl)};
+    private static final String OTA_BUNDLE_URL = ${javaString(otaBundleUrl)};
     private static final String OFFLINE_MESSAGE = ${javaString(offlineMessage)};
     private static final String CUSTOM_CSS = ${javaString(customCss)};
     private static final String CUSTOM_JS = ${javaString(customJs)};
     private static final String ADMOB_APP_ID = ${javaString(admobAppId)};
     private static final String ADMOB_BANNER_ID = ${javaString(admobBannerId)};
     private static final String ADMOB_INTER_ID = ${javaString(admobInterstitialId)};
+    private static final String PREFS_NAME = "ghbuilder_app_prefs";
+    private static final String LOCAL_NOTIF_CHANNEL = "ghbuilder_local";
 
     private static final int REQ_FILE = 1001;
     private static final int REQ_MEDIA = 1002;
@@ -449,20 +537,22 @@ public class MainActivity extends Activity {
     private FrameLayout adBannerContainer;
     private LinearLayout bottomNavBar;
     private boolean appUnlocked = !APP_LOCK_BIO;
+    private boolean hasFinishedInitialLoad = false;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingMediaRequest;
     private String pendingGeoOrigin;
     private GeolocationPermissions.Callback pendingGeoCallback;
     private float pullStartY = -1f;
     private boolean pullTriggered = false;
-    private final List<TextView> navTabViews = new ArrayList<>();
+    private final List<ImageView> navIconViews = new ArrayList<>();
+    private final List<TextView> navLabelViews = new ArrayList<>();
     private final List<String[]> navItems = new ArrayList<>();
 
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        applyWindowStyle();
+        applyWindowStyle(THEME_COLOR);
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -501,12 +591,25 @@ public class MainActivity extends Activity {
 ${navHelper.addHelper}
         if (navItems.size() >= 2) {
             bottomNavBar = buildBottomNavBar();
-            shell.addView(bottomNavBar, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (BOTTOM_NAV_FLOATING) {
+                int m = Math.round(12 * getResources().getDisplayMetrics().density);
+                navLp.setMargins(m, Math.round(4 * getResources().getDisplayMetrics().density), m, m);
+            }
+            shell.addView(bottomNavBar, navLp);
         }
 
         setContentView(shell);
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                        this::handleBackAction);
+            } catch (Throwable ignored) { }
+        }
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -514,6 +617,8 @@ ${navHelper.addHelper}
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
+        settings.setSupportMultipleWindows(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setGeolocationEnabled(${Boolean(perms.location)});
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadWithOverviewMode(true);
@@ -522,7 +627,11 @@ ${navHelper.addHelper}
         settings.setSupportZoom(PINCH_ZOOM);
         settings.setDisplayZoomControls(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        if (START_URL.startsWith("file://")) {
+        if (CACHE_FIRST_OFFLINE) {
+            settings.setCacheMode(isNetworkAvailable() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
+        }
+        String effectiveInitialUrl = resolveEffectiveStartUrl();
+        if (effectiveInitialUrl.startsWith("file://")) {
             settings.setAllowFileAccessFromFileURLs(true);
             settings.setAllowUniversalAccessFromFileURLs(true);
         }
@@ -547,6 +656,7 @@ ${navHelper.addHelper}
                 } else if (action == MotionEvent.ACTION_MOVE && pullStartY >= 0 && !pullTriggered) {
                     if (webView.getScrollY() == 0 && (ev.getY() - pullStartY) > 180f) {
                         pullTriggered = true;
+                        Toast.makeText(MainActivity.this, "Refreshing...", Toast.LENGTH_SHORT).show();
                         webView.reload();
                     }
                 } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -560,18 +670,23 @@ ${navHelper.addHelper}
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request == null) return false;
                 Uri uri = request.getUrl();
                 if (uri == null) return false;
-                String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+                if (Build.VERSION.SDK_INT >= 21 && !request.isForMainFrame()) {
+                    return false;
+                }
+                String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
                 if ("http".equals(scheme) || "https".equals(scheme) || "file".equals(scheme)
                         || "about".equals(scheme) || "data".equals(scheme) || "blob".equals(scheme)) {
-                    if (OPEN_EXTERNAL && ("http".equals(scheme) || "https".equals(scheme)) && !START_HOST.isEmpty()) {
-                        String reqHost = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
-                        if (!reqHost.isEmpty() && !reqHost.equalsIgnoreCase(START_HOST) && !reqHost.endsWith("." + START_HOST)) {
-                            try {
-                                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    if (OPEN_EXTERNAL && ("http".equals(scheme) || "https".equals(scheme))) {
+                        String reqHost = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.US) : "";
+                        if (!isOwnOrAllowedHost(reqHost)) {
+                            boolean initialAutoRedirect = Build.VERSION.SDK_INT >= 21 && !request.hasGesture() && !hasFinishedInitialLoad;
+                            if (!initialAutoRedirect) {
+                                openUriExternally(uri);
                                 return true;
-                            } catch (ActivityNotFoundException ignored) { }
+                            }
                         }
                     }
                     return false;
@@ -591,14 +706,15 @@ ${navHelper.addHelper}
                     } catch (Exception ignored) { }
                     return true;
                 }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (ActivityNotFoundException ignored) { }
+                openUriExternally(uri);
                 return true;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                if (url != null && !"about:blank".equals(url) && !url.startsWith("data:")) {
+                    hasFinishedInitialLoad = true;
+                }
                 dismissSplash();
                 if (!CUSTOM_CSS.isEmpty()) {
                     String cssJs = "(function(){var s=document.getElementById('ghb-css');if(!s){s=document.createElement('style');s.id='ghb-css';document.head.appendChild(s);}s.textContent=" + ${javaString(javaString(customCss))} + ";})();";
@@ -636,6 +752,35 @@ ${navHelper.addHelper}
                     if (progressBar.getVisibility() != View.VISIBLE) progressBar.setVisibility(View.VISIBLE);
                     progressBar.setProgress(newProgress);
                 }
+            }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                if (resultMsg == null) return false;
+                WebView temp = new WebView(MainActivity.this);
+                temp.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                        Uri u = req != null ? req.getUrl() : null;
+                        if (u != null) {
+                            String scheme = u.getScheme() != null ? u.getScheme().toLowerCase(Locale.US) : "";
+                            String host = u.getHost() != null ? u.getHost().toLowerCase(Locale.US) : "";
+                            if (OPEN_EXTERNAL && ("http".equals(scheme) || "https".equals(scheme)) && !isOwnOrAllowedHost(host)) {
+                                openUriExternally(u);
+                            } else if ("http".equals(scheme) || "https".equals(scheme)) {
+                                webView.loadUrl(u.toString());
+                            } else {
+                                openUriExternally(u);
+                            }
+                        }
+                        v.destroy();
+                        return true;
+                    }
+                });
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(temp);
+                resultMsg.sendToTarget();
+                return true;
             }
 
             @Override
@@ -683,9 +828,7 @@ ${navHelper.addHelper}
                     }
                     startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
                 } catch (Exception e) {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (ActivityNotFoundException ignored) { }
+                    openUriExternally(Uri.parse(url));
                 }
             }
         });
@@ -700,7 +843,13 @@ ${navHelper.addHelper}
             initAdMobOptional();
         }
         if (!UPDATE_FEED_URL.isEmpty()) {
-            checkForAppUpdate();
+            fetchRemoteJsonFeed(UPDATE_FEED_URL);
+        }
+        if (!REMOTE_CONFIG_URL.isEmpty() && !REMOTE_CONFIG_URL.equals(UPDATE_FEED_URL)) {
+            fetchRemoteJsonFeed(REMOTE_CONFIG_URL);
+        }
+        if (!OTA_BUNDLE_URL.isEmpty()) {
+            syncOtaWebBundle();
         }
 
         String deepUrl = extractLaunchUrl(getIntent());
@@ -709,7 +858,7 @@ ${navHelper.addHelper}
         } else if (savedInstanceState != null && deepUrl == null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl(deepUrl != null ? deepUrl : START_URL);
+            webView.loadUrl(deepUrl != null ? deepUrl : effectiveInitialUrl);
         }
     }
 
@@ -722,12 +871,78 @@ ${navHelper.addHelper}
         }
     }
 
+    private String resolveEffectiveStartUrl() {
+        File otaIndex = new File(new File(getFilesDir(), "ota_www"), "index.html");
+        if (otaIndex.isFile() && START_URL.startsWith("file://")) {
+            return Uri.fromFile(otaIndex).toString();
+        }
+        return START_URL;
+    }
+
     private String extractLaunchUrl(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
         Uri data = intent.getData();
         if (data == null) return null;
         String s = data.toString();
         return (s.startsWith("http://") || s.startsWith("https://")) ? s : null;
+    }
+
+    private static String baseDomain(String host) {
+        if (host == null) return "";
+        String h = host.toLowerCase(Locale.US);
+        if (h.startsWith("www.")) h = h.substring(4);
+        else if (h.startsWith("m.")) h = h.substring(2);
+        else if (h.startsWith("mobile.")) h = h.substring(7);
+        return h;
+    }
+
+    private boolean isOwnOrAllowedHost(String reqHost) {
+        if (reqHost == null || reqHost.isEmpty()) return false;
+        String req = reqHost.toLowerCase(Locale.US);
+        String reqBase = baseDomain(req);
+        if (!START_HOST.isEmpty()) {
+            String startBase = baseDomain(START_HOST);
+            if (req.equals(START_HOST) || req.endsWith("." + START_HOST) || reqBase.equals(startBase)) {
+                return true;
+            }
+        }
+        for (String rule : ALLOWED_DOMAINS) {
+            if (rule == null || rule.isEmpty()) continue;
+            if (rule.startsWith("*.")) {
+                String root = rule.substring(2);
+                if (req.equals(root) || req.endsWith("." + root)) return true;
+            } else if (req.equals(rule) || req.endsWith("." + rule)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void openUriExternally(Uri uri) {
+        if (uri == null) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (ActivityNotFoundException ignored) { }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            if (Build.VERSION.SDK_INT >= 23) {
+                Network nw = cm.getActiveNetwork();
+                if (nw == null) return false;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(nw);
+                return caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+            }
+            NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     private View buildSplashOverlay() {
@@ -767,24 +982,55 @@ ${navHelper.addHelper}
     }
 
     private LinearLayout buildBottomNavBar() {
+        float d = getResources().getDisplayMetrics().density;
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackgroundColor(Color.parseColor("#ffffff"));
-        bar.setElevation(8f);
-        float d = getResources().getDisplayMetrics().density;
-        int padV = Math.round(10 * d);
+        bar.setElevation(BOTTOM_NAV_FLOATING ? 12f * d : 8f);
+        if (BOTTOM_NAV_FLOATING) {
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(Color.parseColor("#ffffff"));
+            pill.setCornerRadius(24f * d);
+            pill.setStroke(Math.max(1, Math.round(d)), Color.parseColor("#e2e8f0"));
+            bar.setBackground(pill);
+            bar.setPadding(Math.round(8 * d), Math.round(4 * d), Math.round(8 * d), Math.round(4 * d));
+        } else {
+            bar.setBackgroundColor(Color.parseColor("#ffffff"));
+        }
+
+        int activeColor = parseSafeColor(THEME_COLOR, Color.BLUE);
+        int mutedColor = Color.parseColor("#64748b");
+        int iconSize = Math.round(20 * d);
+        int padV = Math.round(8 * d);
+
         for (int i = 0; i < navItems.size(); i++) {
             final String[] item = navItems.get(i);
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(Math.round(4 * d), padV, Math.round(4 * d), padV);
+
+            ImageView iv = new ImageView(this);
+            String iconKey = item.length > 2 ? item[2] : "home";
+            int drw = getResources().getIdentifier("ic_nav_" + iconKey, "drawable", getPackageName());
+            if (drw != 0) iv.setImageResource(drw);
+            iv.setColorFilter(i == 0 ? activeColor : mutedColor);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(iconSize, iconSize);
+            ivLp.bottomMargin = Math.round(2 * d);
+            tab.addView(iv, ivLp);
+
             TextView tv = new TextView(this);
             tv.setText(item[0]);
             tv.setGravity(Gravity.CENTER);
             tv.setMaxLines(1);
             tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setTextSize(13f);
+            tv.setTextSize(11.5f);
             tv.setTypeface(null, Typeface.BOLD);
-            tv.setPadding(Math.round(6 * d), padV, Math.round(6 * d), padV);
-            tv.setTextColor(i == 0 ? parseSafeColor(THEME_COLOR, Color.BLUE) : Color.parseColor("#64748b"));
-            tv.setOnClickListener(v -> {
+            tv.setTextColor(i == 0 ? activeColor : mutedColor);
+            tab.addView(tv, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            final int idx = i;
+            tab.setOnClickListener(v -> {
                 String target = item[1];
                 if (target != null && !target.isEmpty()) {
                     if (!target.contains("://") && START_URL.startsWith("http")) {
@@ -793,23 +1039,35 @@ ${navHelper.addHelper}
                             target = new URL(base, target).toString();
                         } catch (Exception ignored) { }
                     }
+                    highlightTabIndex(idx);
                     webView.loadUrl(target);
                 }
             });
-            navTabViews.add(tv);
-            bar.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            navIconViews.add(iv);
+            navLabelViews.add(tv);
+            bar.addView(tab, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         return bar;
     }
 
-    private void updateActiveTabHighlight(String url) {
-        if (url == null || navTabViews.isEmpty()) return;
+    private void highlightTabIndex(int activeIdx) {
         int active = parseSafeColor(THEME_COLOR, Color.BLUE);
         int muted = Color.parseColor("#64748b");
+        for (int i = 0; i < navLabelViews.size(); i++) {
+            int color = (i == activeIdx) ? active : muted;
+            navLabelViews.get(i).setTextColor(color);
+            if (i < navIconViews.size()) navIconViews.get(i).setColorFilter(color);
+        }
+    }
+
+    private void updateActiveTabHighlight(String url) {
+        if (url == null || navLabelViews.isEmpty()) return;
         for (int i = 0; i < navItems.size(); i++) {
             String target = navItems.get(i)[1];
-            boolean match = target != null && !target.isEmpty() && url.contains(target);
-            navTabViews.get(i).setTextColor(match ? active : muted);
+            if (target != null && !target.isEmpty() && url.contains(target)) {
+                highlightTabIndex(i);
+                return;
+            }
         }
     }
 
@@ -818,7 +1076,7 @@ ${navHelper.addHelper}
         if (km == null || !km.isKeyguardSecure()) {
             appUnlocked = true;
             if (savedInstanceState != null && deepUrl == null) webView.restoreState(savedInstanceState);
-            else webView.loadUrl(deepUrl != null ? deepUrl : START_URL);
+            else webView.loadUrl(deepUrl != null ? deepUrl : resolveEffectiveStartUrl());
             return;
         }
         Intent intent = km.createConfirmDeviceCredentialIntent(APP_NAME, "Unlock to continue");
@@ -829,7 +1087,7 @@ ${navHelper.addHelper}
             } catch (Exception ignored) { }
         }
         appUnlocked = true;
-        webView.loadUrl(deepUrl != null ? deepUrl : START_URL);
+        webView.loadUrl(deepUrl != null ? deepUrl : resolveEffectiveStartUrl());
     }
 
     private void initAdMobOptional() {
@@ -856,11 +1114,11 @@ ${navHelper.addHelper}
         } catch (Throwable ignored) { }
     }
 
-    private void checkForAppUpdate() {
+    private void fetchRemoteJsonFeed(String feedUrl) {
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(UPDATE_FEED_URL).openConnection();
+                conn = (HttpURLConnection) new URL(feedUrl).openConnection();
                 conn.setConnectTimeout(6000);
                 conn.setReadTimeout(6000);
                 conn.setRequestProperty("Accept", "application/json");
@@ -870,6 +1128,19 @@ ${navHelper.addHelper}
                 String line;
                 while ((line = br.readLine()) != null) sb.append(line);
                 JSONObject json = new JSONObject(sb.toString());
+                if (json.optBoolean("maintenanceMode", false)) {
+                    String mMsg = json.optString("maintenanceMessage", APP_NAME + " is currently under maintenance.");
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle(APP_NAME)
+                                .setMessage(mMsg)
+                                .setCancelable(false)
+                                .setPositiveButton("Exit", (d, w) -> finish())
+                                .show();
+                    });
+                    return;
+                }
                 int remoteCode = json.optInt("versionCode", 0);
                 String dlUrl = json.optString("apkUrl", json.optString("html_url", ""));
                 if (remoteCode > CURRENT_VERSION_CODE && !dlUrl.isEmpty()) {
@@ -878,11 +1149,21 @@ ${navHelper.addHelper}
                         new AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Update Available")
                                 .setMessage(APP_NAME + " has a newer version available.")
-                                .setPositiveButton("Update", (d, w) -> {
-                                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))); }
-                                    catch (Exception ignored) { }
-                                })
+                                .setPositiveButton("Update", (d, w) -> openUriExternally(Uri.parse(dlUrl)))
                                 .setNegativeButton("Later", null)
+                                .show();
+                    });
+                    return;
+                }
+                String noticeMsg = json.optString("noticeMessage", "");
+                if (!noticeMsg.isEmpty()) {
+                    String noticeTitle = json.optString("noticeTitle", APP_NAME);
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle(noticeTitle)
+                                .setMessage(noticeMsg)
+                                .setPositiveButton("OK", null)
                                 .show();
                     });
                 }
@@ -893,7 +1174,97 @@ ${navHelper.addHelper}
         }).start();
     }
 
+    private void syncOtaWebBundle() {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(OTA_BUNDLE_URL).openConnection();
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setRequestProperty("Accept", "application/json");
+                if (conn.getResponseCode() != 200) return;
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                JSONObject json = new JSONObject(sb.toString());
+                int remoteVer = json.optInt("version", 0);
+                String zipUrl = json.optString("bundleUrl", "");
+                if (remoteVer <= 0 || zipUrl.isEmpty()) return;
+                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                int currentOtaVer = sp.getInt("ota_ver", 0);
+                if (remoteVer <= currentOtaVer) return;
+
+                HttpURLConnection zc = (HttpURLConnection) new URL(zipUrl).openConnection();
+                zc.setConnectTimeout(10000);
+                zc.setReadTimeout(20000);
+                if (zc.getResponseCode() != 200) {
+                    zc.disconnect();
+                    return;
+                }
+                File otaStage = new File(getFilesDir(), "ota_www_tmp");
+                deleteRecursive(otaStage);
+                otaStage.mkdirs();
+                String stageCanon = otaStage.getCanonicalPath() + File.separator;
+                try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(zc.getInputStream()))) {
+                    ZipEntry entry;
+                    byte[] buf = new byte[8192];
+                    while ((entry = zis.getNextEntry()) != null) {
+                        File target = new File(otaStage, entry.getName());
+                        String targetCanon = target.getCanonicalPath();
+                        if (!targetCanon.startsWith(stageCanon)) continue;
+                        if (entry.isDirectory()) {
+                            target.mkdirs();
+                        } else {
+                            File parent = target.getParentFile();
+                            if (parent != null) parent.mkdirs();
+                            try (FileOutputStream fos = new FileOutputStream(target)) {
+                                int n;
+                                while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                            }
+                        }
+                        zis.closeEntry();
+                    }
+                }
+                zc.disconnect();
+                File idx = new File(otaStage, "index.html");
+                if (idx.isFile()) {
+                    File finalDir = new File(getFilesDir(), "ota_www");
+                    deleteRecursive(finalDir);
+                    if (otaStage.renameTo(finalDir)) {
+                        sp.edit().putInt("ota_ver", remoteVer).apply();
+                        if (START_URL.startsWith("file://")) {
+                            String otaUrl = Uri.fromFile(new File(finalDir, "index.html")).toString();
+                            runOnUiThread(() -> {
+                                if (!isFinishing() && webView != null) webView.loadUrl(otaUrl);
+                            });
+                        }
+                    }
+                } else {
+                    deleteRecursive(otaStage);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        File[] children = f.listFiles();
+        if (children != null) {
+            for (File c : children) deleteRecursive(c);
+        }
+        f.delete();
+    }
+
     private class GHBridge {
+        @JavascriptInterface
+        public boolean isNativeApp() {
+            return true;
+        }
+
         @JavascriptInterface
         public void toast(String msg) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, msg != null ? msg : "", Toast.LENGTH_SHORT).show());
@@ -934,6 +1305,70 @@ ${navHelper.addHelper}
         }
 
         @JavascriptInterface
+        public void openExternal(String url) {
+            if (url == null || url.trim().isEmpty()) return;
+            runOnUiThread(() -> openUriExternally(Uri.parse(url.trim())));
+        }
+
+        @JavascriptInterface
+        public void notify(String title, String body) {
+            runOnUiThread(() -> {
+                try {
+                    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                    if (nm == null) return;
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        NotificationChannel ch = new NotificationChannel(LOCAL_NOTIF_CHANNEL, "App Alerts", NotificationManager.IMPORTANCE_DEFAULT);
+                        nm.createNotificationChannel(ch);
+                    }
+                    Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                            ? new Notification.Builder(MainActivity.this, LOCAL_NOTIF_CHANNEL)
+                            : new Notification.Builder(MainActivity.this);
+                    b.setContentTitle(title != null && !title.isEmpty() ? title : APP_NAME)
+                            .setContentText(body != null ? body : "")
+                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setAutoCancel(true);
+                    nm.notify((int) (System.currentTimeMillis() & 0xfffffff), b.build());
+                } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
+        public int batteryLevel() {
+            try {
+                BatteryManager bm = (BatteryManager) getSystemService(BATTERY_SERVICE);
+                return bm != null ? bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) : -1;
+            } catch (Exception e) {
+                return -1;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean isOnline() {
+            return isNetworkAvailable();
+        }
+
+        @JavascriptInterface
+        public void setStatusBarColor(String hex) {
+            if (hex == null) return;
+            runOnUiThread(() -> applyWindowStyle(hex));
+        }
+
+        @JavascriptInterface
+        public boolean torch(boolean on) {
+            try {
+                if (Build.VERSION.SDK_INT < 23) return false;
+                CameraManager cam = (CameraManager) getSystemService(CAMERA_SERVICE);
+                if (cam == null) return false;
+                String[] ids = cam.getCameraIdList();
+                if (ids.length == 0) return false;
+                cam.setTorchMode(ids[0], on);
+                return true;
+            } catch (Throwable e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public String deviceInfo() {
             try {
                 JSONObject o = new JSONObject();
@@ -942,6 +1377,7 @@ ${navHelper.addHelper}
                 o.put("versionCode", CURRENT_VERSION_CODE);
                 o.put("sdk", Build.VERSION.SDK_INT);
                 o.put("model", Build.MODEL);
+                o.put("online", isNetworkAvailable());
                 return o.toString();
             } catch (Exception e) {
                 return "{}";
@@ -969,20 +1405,29 @@ ${navHelper.addHelper}
     }
 
     @SuppressWarnings("deprecation")
-    private void applyWindowStyle() {
+    private void applyWindowStyle(String hexColor) {
         try {
-            int color = Color.parseColor(THEME_COLOR);
+            int color = Color.parseColor(hexColor);
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             getWindow().setStatusBarColor(color);
-            if (Build.VERSION.SDK_INT >= 23) {
+            boolean lightBg = isLightColor(hexColor);
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController wc = getWindow().getInsetsController();
+                if (wc != null) {
+                    wc.setSystemBarsAppearance(
+                            lightBg ? WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0,
+                            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                    if (FULLSCREEN) wc.hide(WindowInsets.Type.statusBars());
+                }
+            } else if (Build.VERSION.SDK_INT >= 23) {
                 View decor = getWindow().getDecorView();
                 int flags = decor.getSystemUiVisibility();
-                if (isLightColor(THEME_COLOR)) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (lightBg) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                 else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                 decor.setSystemUiVisibility(flags);
             }
         } catch (Exception ignored) { }
-        if (FULLSCREEN) {
+        if (FULLSCREEN && Build.VERSION.SDK_INT < 30) {
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         }
     }
@@ -1058,16 +1503,14 @@ ${navHelper.addHelper}
             if (resultCode == RESULT_OK) {
                 appUnlocked = true;
                 String deepUrl = extractLaunchUrl(getIntent());
-                webView.loadUrl(deepUrl != null ? deepUrl : START_URL);
+                webView.loadUrl(deepUrl != null ? deepUrl : resolveEffectiveStartUrl());
             } else {
                 finish();
             }
         }
     }
 
-    @SuppressWarnings("deprecation")
-    @Override
-    public void onBackPressed() {
+    private void handleBackAction() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else if (EXIT_CONFIRM) {
@@ -1078,8 +1521,14 @@ ${navHelper.addHelper}
                     .setNegativeButton("Stay", null)
                     .show();
         } else {
-            super.onBackPressed();
+            finish();
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        handleBackAction();
     }
 
     @Override
@@ -1109,12 +1558,19 @@ ${navHelper.addHelper}
 `);
 
   if (spec.icon) {
-    for (const d of DENSITIES) put(`app/src/main/res/mipmap-${d}/ic_launcher.png`, spec.icon);
+    for (const d of DENSITIES) {
+      put(`app/src/main/res/mipmap-${d}/ic_launcher.png`, spec.icon);
+    }
   }
 
-  for (const [path, content] of webFiles) {
-    put(`app/src/main/assets/www/${path}`, content);
+  if (webFiles && webFiles.size > 0) {
+    for (const [relPath, bytes] of webFiles.entries()) {
+      const clean = String(relPath || '').replace(/^\/+/, '');
+      if (!clean) continue;
+      put(`app/src/main/assets/www/${clean}`, bytes);
+    }
   }
 
   return files;
 }
+

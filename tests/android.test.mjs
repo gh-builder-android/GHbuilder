@@ -211,11 +211,18 @@ test('generated Java files have no unclosed string literals and GHBridge share n
       customCss: 'body { color: "red";\n background: #fff; }',
       customJs: 'console.log("hello\\nworld");',
       offlineMessage: 'Check "network"\nTry again',
+      offlineMode: 'cache_first',
+      externalLinks: 'external_browser',
+      allowedDomains: ['accounts.example.com', '*.cdn.example.org'],
+      remoteConfigUrl: 'https://example.com/notice.json',
+      otaBundleUrl: 'https://example.com/ota.json',
+      bottomNavStyle: 'floating',
+      abiSplit: true,
       r8Shrink: true,
       cleanUserAgent: true,
       bottomNav: [
         { label: 'Home', url: 'https://example.com', icon: 'home' },
-        { label: 'News', url: '/news', icon: 'feed' },
+        { label: 'News', url: '/news', icon: 'news' },
       ],
       admobAppId: 'ca-app-pub-1234567890123456~1234567890',
       admobBannerId: 'ca-app-pub-1234567890123456/1234567890',
@@ -237,6 +244,54 @@ test('generated Java files have no unclosed string literals and GHBridge share n
         }
       }
     }
+  }
+});
+
+test('vector drawables, smart external_browser routing, cache_first, OTA, ABI split, and GHBridge Pro APIs', () => {
+  const files = generateProject({
+    ...base,
+    startUrl: 'https://myshop.example/app',
+    externalLinks: 'external_browser',
+    allowedDomains: ['pay.gateway.com', '*.myshop.example'],
+    offlineMode: 'cache_first',
+    remoteConfigUrl: 'https://myshop.example/notice.json',
+    otaBundleUrl: 'https://myshop.example/ota.json',
+    bottomNavStyle: 'floating',
+    abiSplit: true,
+    bottomNav: [
+      { label: 'Home', url: '/', icon: 'home' },
+      { label: 'Search', url: '/search', icon: 'search' },
+      { label: 'Cart', url: '/cart', icon: 'cart' },
+    ],
+  }, new Map());
+
+  for (const name of ['home', 'search', 'cart', 'user', 'news', 'star']) {
+    const vecPath = `app/src/main/res/drawable/ic_nav_${name}.xml`;
+    assert.ok(files.has(vecPath), `Missing vector drawable ${vecPath}`);
+    assert.match(dec.decode(files.get(vecPath)), /<vector /);
+  }
+
+  const gradle = dec.decode(files.get('app/build.gradle'));
+  assert.match(gradle, /abi\s*\{/);
+  assert.match(gradle, /armeabi-v7a/);
+  assert.match(gradle, /universalApk true/);
+  assert.match(gradle, /if\s*\(!isBundleTask\)/);
+  assert.match(gradle, /ghbNoAbiSplit/);
+
+  const activity = dec.decode(files.get('app/src/main/java/com/example/app/MainActivity.java'));
+  assert.match(activity, /BOTTOM_NAV_FLOATING = true/);
+  assert.match(activity, /CACHE_FIRST_OFFLINE = true/);
+  assert.match(activity, /OTA_BUNDLE_URL = "https:\/\/myshop\.example\/ota\.json"/);
+  assert.match(activity, /REMOTE_CONFIG_URL = "https:\/\/myshop\.example\/notice\.json"/);
+  assert.match(activity, /isForMainFrame/);
+  assert.match(activity, /hasGesture/);
+  assert.match(activity, /hasFinishedInitialLoad/);
+  assert.match(activity, /isOwnOrAllowedHost/);
+  assert.match(activity, /onCreateWindow/);
+
+  for (const method of ['isNativeApp', 'openExternal', 'notify', 'batteryLevel', 'isOnline', 'setStatusBarColor', 'torch']) {
+    const retType = (method === 'isNativeApp' || method === 'isOnline' || method === 'torch') ? 'boolean' : method === 'batteryLevel' ? 'int' : 'void';
+    assert.ok(activity.includes(`public ${retType} ${method}(`), `Missing GHBridge method: ${method}`);
   }
 });
 

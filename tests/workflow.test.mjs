@@ -41,5 +41,23 @@ test('workflow supports Google Play AAB output and package-name override', () =>
   assert.match(wf, /SHA256/);
   assert.match(wf, /\.ghbuilder-firebase/);
   assert.match(wf, /mapping\.txt/);
+  assert.match(wf, /BUILD_VARIANT/);
+  assert.match(wf, /assembleDebug/);
+  assert.match(wf, /GHB_BUNDLE_TASK/);
+  assert.match(wf, /-PghbNoAbiSplit=true/);
 });
+
+test('root reusable composite GitHub Action exposes inputs, outputs, and uses generateProject', () => {
+  const actionYml = readFileSync(new URL('../action.yml', import.meta.url), 'utf8');
+  assert.match(actionYml, /using:\s*['"]composite['"]/);
+  assert.match(actionYml, /package_name:/);
+  assert.match(actionYml, /output_format:/);
+  assert.match(actionYml, /build_variant:/);
+  assert.match(actionYml, /apk_path:/);
+  assert.match(actionYml, /aab_path:/);
+  assert.match(actionYml, /generateProject/);
+  assert.match(actionYml, /keytool -genkeypair/);
+  assert.match(actionYml, /-PghbNoAbiSplit=true/);
+});
+
 
