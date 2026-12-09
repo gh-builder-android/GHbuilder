@@ -1,49 +1,129 @@
-# GHbuilder — Free Cloud Android APK & Play Store AAB Studio
+<h1 align="center">GHbuilder</h1>
 
-**Convert any Website URL, HTML code, ZIP archive, or GitHub repository into a release-signed Android APK or Google Play `.aab` using your own private GitHub account — zero servers, zero upload limits, 100% open source.**
+<p align="center">
+  <b>Turn any website, HTML project, ZIP archive, or GitHub repository into a signed Android APK or Google Play AAB.</b><br>
+  Free, open source, and powered entirely by your own GitHub Actions.
+</p>
 
-- **GitHub Repository:** https://github.com/gh-builder-android/GHbuilder
-- **Official Android APK (Built with GHbuilder):** https://github.com/gh-builder-android/GHbuilder/releases
-- **Architecture:** Static GitHub Pages Studio + GitHub Actions Cloud Compiler + Private GitHub Releases
-- **Average Build Time:** ~5–10 minutes on GitHub Actions
-- **Languages:** 20 world languages (English, Bengali, Spanish, Chinese, Hindi, Arabic with RTL, and 14 more)
+<p align="center">
+  <a href="https://github.com/marketplace/actions/ghbuilder-android-build-action"><img src="https://img.shields.io/badge/GitHub%20Marketplace-GHbuilder-2088FF?logo=github" alt="GitHub Marketplace"></a>
+  <a href="https://gh-builder-android.github.io/GHbuilder/"><img src="https://img.shields.io/badge/Studio-Live-brightgreen" alt="Live Studio"></a>
+  <a href="https://github.com/gh-builder-android/GHbuilder/releases"><img src="https://img.shields.io/github/v/release/gh-builder-android/GHbuilder?color=blue" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/Languages-20-orange" alt="20 languages">
+</p>
 
----
-
-## Key Features
-
-- **Zero-Setup Private Workspace & Tokenless Demo Mode:**
-  - Try the entire studio, Live HTML Editor, mobile phone preview, Play Store Readiness Audit, and Android Studio `.zip` source exporter right away via **Try Demo Workspace (No Token)**.
-  - Connect once with a GitHub Classic Token (`repo` + `workflow` scopes). GHbuilder automatically provisions your private `ghbuilder-studio` repository and installs `.github/workflows/build-apk.yml`.
-- **1-Click Open-Source `?repo=` Launch & README Badge:**
-  - Deep-link straight into building any public repo with `?repo=owner/name` and generate ready-to-paste `Build with GHbuilder` Markdown/HTML badges from **Kit & Exports → Export & Audit**.
-- **4 Universal Build Sources & 7 HTML Templates:**
-  - **Website URL to APK:** Compiles any `https://` or `http://` site into a fast Android WebView app (`compileSdk 36`, predictive back, Android 15–16 edge-to-edge `WindowInsetsController`, custom status bar color, pull-to-refresh, fullscreen mode).
-  - **Smart Link Routing (`external_browser` & Domain Allowlist):** Keeps your own host and comma-separated `allowedDomains` inside the WebView—even across initial server redirects or OAuth/CDN hops—while routing genuinely external links and `target="_blank"` popups cleanly to Chrome / system browser.
-  - **HTML Studio + 7 Starter Templates:** Launch from **Bio Card**, **Small Business**, **Calculator / Utility**, **News Reader**, **Live Radio / Stream**, **Interactive Quiz**, or **Developer Portfolio**, test live in an isolated Blob iframe sandbox, and compile offline.
-  - **Chunked ZIP to APK:** Large ZIPs split into chunks in the browser and reassemble safely inside GitHub Actions.
-  - **Any GitHub Repo to APK:** Compiles native Android (Gradle/Kotlin/AGP up to 9.x / Gradle 9.3.1), Flutter, Capacitor/React/Vite, or static Web repositories.
-- **Native Bottom Nav Vectors, Offline Cache & Pro Hooks:**
-  - Crisp Material vector icons (`home`, `search`, `cart`, `user`, `news`, `star`) with **Classic** or **Floating Pill** bottom navigation.
-  - **Smart Offline Cache (`cache_first`)**, **OTA Web Bundle JSON** updates, **Remote Notice / Maintenance JSON**, Biometric/PIN lock, and **Debug / Release** builds with optional **R8 shrink** and **CPU ABI splits**.
-- **Developer Kit, Pre-Build Audit & Export:**
-  - **GHBridge Pro JS SDK Playground** (`isNativeApp`, `vibrate`, `toast`, `share`, `notify`, `openExternal`, `setStatusBarColor`, `isOnline`, `torch`, `batteryLevel`).
-  - **Pre-Build Readiness Audit**, auto-generated `assetlinks.json`, `app-ads.txt`, Privacy Policy, `512×512` icon & `1024×500` feature PNGs, QR phone install, and **1-click Android Studio `.zip` / `.json` export**.
-  - **15-Day Safe Archive:** Deleting a project moves it safely to Archive for 15 days before auto-purge, with 1-click Restore.
+<p align="center">
+  <a href="https://gh-builder-android.github.io/GHbuilder/"><b>Live Studio</b></a> &nbsp;•&nbsp;
+  <a href="https://github.com/marketplace/actions/ghbuilder-android-build-action"><b>Marketplace</b></a> &nbsp;•&nbsp;
+  <a href="https://github.com/gh-builder-android/GHbuilder/releases"><b>Releases</b></a> &nbsp;•&nbsp;
+  <a href="#quick-start"><b>Quick Start</b></a>
+</p>
 
 ---
 
-## Use GHbuilder in Any Repository (`action.yml`)
+## Screenshots
 
-Add GHbuilder directly to your own GitHub Actions workflow using the root composite action:
+<p align="center">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_1.jpg" width="220">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_2.jpg" width="220">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_3.jpg" width="220">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_4.jpg" width="220">
+</p>
+
+<p align="center">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_5.jpg" width="220">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_6.jpg" width="220">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_7.jpg" width="220">
+  <img src="https://gh-builder-android.github.io/GHbuilder/Screenshot/Screenshot_8.jpg" width="220">
+</p>
+
+---
+
+## Why GHbuilder?
+
+- **Free:** No servers and no hidden costs. Builds run on GitHub Actions.
+- **Private:** Builds run in your own GitHub account, and your token is never sent to third-party servers.
+- **Fast:** A typical build finishes in about 5 to 10 minutes.
+- **Multilingual:** The interface supports 20 languages, including English, Bengali, Hindi, Spanish, Chinese, and Arabic with right-to-left layout.
+- **Open source:** Released under the MIT License.
+
+---
+
+## Features
+
+### Build sources
+- **Website to APK:** Convert any `https://` or `http://` site into a WebView-based Android app.
+- **HTML to APK:** Write or paste HTML directly and build an app from it.
+- **ZIP to APK:** Upload large archives, which are split into chunks and reassembled safely during the build.
+- **GitHub repository to APK:** Build native Android (Gradle/Kotlin), Flutter, Capacitor, React, Vite, or static web repositories.
+
+### Navigation and behavior
+- **Smart link routing:** Keeps your own domain inside the app and opens external links in the system browser.
+- **Domain allowlist:** Define which domains stay inside the WebView.
+- **Pull-to-refresh** and **fullscreen mode**.
+- **Offline caching** with `cache_first` strategy and over-the-air web bundle updates.
+
+### Design
+- **Seven starter templates:** Bio Card, Small Business, Calculator, News Reader, Live Radio, Interactive Quiz, and Developer Portfolio.
+- **Native bottom navigation:** Classic or floating pill style with Material icons.
+- **Customization:** Custom status bar color and Android 15 to 16 edge-to-edge support.
+
+### Build and release
+- **Signed releases:** Sign builds with your own keystore.
+- **APK and AAB output:** Produce installable APKs or Play Store bundles.
+- **Pre-build audit:** Checks `assetlinks.json`, `app-ads.txt`, privacy policy, and icon and feature image requirements.
+- **Android Studio export:** Download your project as a `.zip` or `.json` file.
+- **Safe archive:** Deleted projects stay recoverable for 15 days.
+
+### GHBridge JavaScript API
+Call native Android features from your web pages when the bridge is enabled:
+
+| Method | Description |
+|---|---|
+| `GHBridge.isNativeApp()` | Returns `true` inside a GHbuilder app |
+| `GHBridge.toast(message)` | Shows a native Android toast |
+| `GHBridge.vibrate(ms)` | Triggers haptic feedback |
+| `GHBridge.share(title, url)` | Opens the native share sheet |
+| `GHBridge.openExternal(url)` | Opens a URL in the default browser |
+| `GHBridge.notify(title, body)` | Posts a local notification |
+| `GHBridge.setStatusBarColor(hex)` | Changes the status bar color |
+| `GHBridge.isOnline()` | Checks network connectivity |
+| `GHBridge.batteryLevel()` | Returns battery level from 0 to 100 |
+| `GHBridge.torch(on)` | Turns the flashlight on or off |
+
+---
+
+## Quick Start
+
+### Option 1: Use the Studio (no coding required)
+
+1. Open the [Live Studio](https://gh-builder-android.github.io/GHbuilder/).
+2. Select **Try Demo Workspace**, or sign in with a GitHub Classic Token that has the `repo` and `workflow` scopes.
+3. Choose a source: website, HTML, ZIP, or GitHub repository.
+4. Configure the icon, splash screen, and WebView settings.
+5. Run **Store Check**, then select **Build Signed APK**.
+6. Track progress in **History**, then install through the QR code or download the APK or AAB.
+
+### Option 2: Use as a GitHub Action
+
+Add GHbuilder to your own workflow:
 
 ```yaml
+name: Build Android App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: gh-builder-android/GHbuilder@v1
+      - uses: gh-builder-android/GHbuilder@v1.0.0
         with:
           app_name: "My Web App"
           package_name: "com.example.webapp"
@@ -52,53 +132,61 @@ jobs:
           build_variant: "release"
 ```
 
----
-
-## Quick Start (Studio Web App)
-
-1. Open the GHbuilder studio and click **Try Demo Workspace** or sign in with a **GitHub Classic Token** (`repo` + `workflow` scopes).
-2. Pick **Website**, **HTML code**, **ZIP file**, or **GitHub repo**, tune your icon, splash screen, WebView rules, and permissions while previewing live.
-3. Run **Store Check** for pre-build validation, then click **Build Signed APK** (or **Download Android Studio Project (.zip)**).
-4. Wait ~5–10 minutes for live Actions progress in **History**, then install via QR code or download your APK / Play Store `.aab` and `.jks` signing backup.
-
-For manual fork & setup instructions, see [docs/SETUP.md](docs/SETUP.md).
+> **Note:** `web_dir` is the folder that contains your `index.html`. `output_format` accepts `apk` or `aab`.
 
 ---
 
-## GHBridge JS SDK Reference
+## Inputs
 
-When **Enable `window.GHBridge` JS API** is active, pages inside your WebView can call:
-
-| Method | Purpose |
-| --- | --- |
-| `GHBridge.isNativeApp()` | Returns `true` inside GHbuilder WebView |
-| `GHBridge.toast(msg)` | Show native Android toast message |
-| `GHBridge.vibrate(ms)` | Trigger haptic vibration (default `40ms`) |
-| `GHBridge.share(title, url)` | Open native Android Share sheet |
-| `GHBridge.openExternal(url)` | Open a URL in the device's default browser |
-| `GHBridge.notify(title, body)` | Post a local Android notification (checks permission on Android 13+) |
-| `GHBridge.setStatusBarColor(hex)` | Dynamically update Android status bar color |
-| `GHBridge.isOnline()` | Check device network connectivity |
-| `GHBridge.batteryLevel()` | Read battery percentage (`0–100`) |
-| `GHBridge.torch(on)` | Toggle camera flashlight (`true` / `false`) |
-| `GHBridge.versionName()` / `appVersion()` | Read compiled app version name |
+| Input | Description | Example |
+|---|---|---|
+| `app_name` | Display name of the app | `My Web App` |
+| `package_name` | Android package identifier | `com.example.webapp` |
+| `web_dir` | Folder containing the web files | `dist` |
+| `output_format` | `apk` or `aab` | `apk` |
+| `build_variant` | `debug` or `release` | `release` |
 
 ---
 
-## Security & Privacy
-
-- Your GitHub token never leaves your browser except to call `https://api.github.com` directly.
-- Strict Content Security Policy (`default-src 'self'; frame-src blob:`) isolates live previews and blocks external scripts or tracking.
-- Archive unpacking rejects path traversal and unsafe symlinks before compiling.
-
-## Development & Tests
+## Development
 
 ```bash
-npm run lint    # Verify JS module syntax across studio & server files
-npm test        # Run all unit tests (Node.js 22+)
-npm start       # Serve locally on http://0.0.0.0:3000
+npm run lint    # Validate JavaScript module syntax
+npm test        # Run unit tests (requires Node.js 22+)
+npm start       # Serve locally at http://0.0.0.0:3000
 ```
+
+For full setup instructions, see [docs/SETUP.md](docs/SETUP.md).
+
+---
+
+## Security and Privacy
+
+- Your GitHub token is sent only to `api.github.com`.
+- A strict Content Security Policy isolates live previews and blocks external scripts and trackers.
+- ZIP archives are checked for path traversal and unsafe symlinks before they are processed.
+
+---
+
+## Contributing
+
+Contributions are welcome.
+
+1. Fork the repository.
+2. Create a feature branch: `git checkout -b feature/your-feature`
+3. Commit your changes and open a pull request.
+
+To report a bug or request a feature, open an [issue](https://github.com/gh-builder-android/GHbuilder/issues).
+
+---
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+This project is licensed under the [MIT License](LICENSE).
+
+---
+
+<p align="center">
+  Built by <a href="https://github.com/gh-builder-android">gh-builder-android</a><br>
+  If GHbuilder helps you, please consider giving the repository a star.
+</p>
