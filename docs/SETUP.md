@@ -1,113 +1,158 @@
-# GHbuilder Setup and User Guide
+# GHbuilder — Complete Step-by-Step Setup & APK Installation Guide
 
-GHbuilder is an open-source, serverless web studio that converts a website URL, HTML code, a ZIP archive, or a GitHub repository into a release-signed Android APK. All builds run inside your own private GitHub repository using GitHub Actions.
+**GHbuilder** lets you convert any **Website URL**, **HTML code**, **ZIP file**, or **GitHub repository** into a release-signed **Android APK** (for direct phone installation) or **AAB** (for Google Play Store) directly from your browser—with zero third-party servers, databases, or fees.
 
-**Links**
-
-- **Repository:** https://github.com/gh-builder-android/GHbuilder
-- **Live Studio:** https://gh-builder-android.github.io/GHbuilder/
-- **Releases:** https://github.com/gh-builder-android/GHbuilder/releases
-- **Typical build time:** 5 to 10 minutes on GitHub Actions Linux runners
+All builds run securely inside your own GitHub account using **GitHub Actions**.
 
 ---
 
-## Table of Contents
+## Before You Start
 
-1. [Launch GHbuilder](#step-1-launch-ghbuilder)
-2. [Create a GitHub Classic Token](#step-2-create-a-github-classic-token)
-3. [Connect Your Workspace](#step-3-connect-your-workspace)
-4. [Build Your First Signed APK](#step-4-build-your-first-signed-apk)
-5. [Signing, Updates, and Keystore Management](#signing-updates-and-keystore-management)
-6. [Troubleshooting](#troubleshooting)
-7. [Security and Privacy](#security-and-privacy)
+- **A free GitHub account** (create one at https://github.com if you do not have one)
+- **A browser** on your Android phone or computer (Chrome recommended)
+- **An Android phone** to install and test your APK
+- **Time required:** ~2 minutes for first-time setup, ~5–10 minutes per cloud build
 
----
-
-## Step 1: Launch GHbuilder
-
-You can use the Live Studio directly, or host your own copy on GitHub Pages.
-
-1. Open https://github.com/gh-builder-android/GHbuilder and select **Fork**. Keep the repository name as `GHbuilder`.
-2. In your fork, go to **Settings → Pages**.
-3. Under **Build and deployment**, set **Source** to **Deploy from a branch**. Select the `main` branch and the `/ (root)` folder, then select **Save**.
-4. After one to two minutes, your studio is available at `https://<your-username>.github.io/GHbuilder/`.
+> **Want to explore first without logging in?**  
+> On the home screen, tap **Try Demo Workspace (No Token)** to test the live mobile preview, HTML Studio, Store Readiness Audit, and Android Studio `.zip` export immediately. (A GitHub Classic Token is only needed when you are ready to run cloud APK/AAB builds.)
 
 ---
 
-## Step 2: Create a GitHub Classic Token
+## Step 1: Open GHbuilder & Choose Your Language
 
-You do not need to create a build repository manually. You only need a GitHub Classic Personal Access Token with two scopes.
-
-1. Select **Create GitHub Classic Token** on the GHbuilder sign-in screen, or open https://github.com/settings/tokens/new?scopes=repo,workflow&description=GHbuilder.
-2. Confirm that the following scopes are selected:
-   - **`repo`**: Allows GHbuilder to create your private `ghbuilder-studio` repository on first sign-in and to store release APKs.
-   - **`workflow`**: Allows GHbuilder to install and trigger the build workflow at `.github/workflows/build-apk.yml`.
-3. Choose an expiration period, select **Generate token**, and copy the token (it begins with `ghp_`).
-
-> **Security note:** Your token stays in your browser and is sent only to `https://api.github.com`. Never share it with anyone.
+1. Open the GHbuilder web app in your browser.
+2. At the top-right bar, select your preferred language from the dropdown (**English**, **বাংলা**, and 18 more languages).
+3. Optionally tap the Moon/Sun icon to switch between Light and Dark themes.
 
 ---
 
-## Step 3: Connect Your Workspace
+## Step 2: Create a GitHub Classic Token (One-Time Setup)
 
-1. Choose your preferred language from the language selector. GHbuilder supports 20 languages and switches automatically between left-to-right and right-to-left layouts.
-2. Paste your GitHub Classic Token.
-3. Optional: Select **Remember on this device** on a personal device. Under **Advanced**, you can also enter a custom `username/repo` name.
-4. Select **Connect & Continue**.
+GHbuilder needs a **GitHub Classic Personal Access Token** so your browser can create your build workspace and run GitHub Actions directly via official `api.github.com`.
 
-On first connection, GHbuilder creates a private `ghbuilder-studio` repository in your account and installs the Android build workflow automatically.
+1. On the login card, tap **Create GitHub Classic Token** (this opens GitHub with the exact required scopes already pre-selected).
+2. Log in to GitHub if asked.
+3. Verify that **only these 2 permissions** are checked:
+   - **`repo`** — Allows GHbuilder to create your `ghbuilder-studio` workspace, store APK releases, and optionally create public app repos.
+   - **`workflow`** — Allows GHbuilder to install and trigger the Android cloud compiler via GitHub Actions.
+4. Choose a **Token expiration** (for example, `90 days` or `No expiration` for personal use).
+5. Scroll down and click **Generate token**.
+6. **Copy the generated token immediately** (it starts with `ghp_...`). Keep it safe—GitHub only displays it once.
 
----
-
-## Step 4: Build Your First Signed APK
-
-Open the **New Build** tab and choose a source:
-
-| Source | Description |
-|---|---|
-| **Website** | Enter any `https://` or `http://` URL. The app opens the site in a native Android WebView with a custom status bar color, pull-to-refresh, fullscreen mode, and an offline retry screen. |
-| **HTML code** | Paste HTML, CSS, and JavaScript to package as an offline Android app. |
-| **ZIP file** | Upload archives of any size. Large files are split into chunks in the browser and reassembled during the build. Supports Web, React/Vite, Capacitor, Flutter, and native Android (Gradle) projects. |
-| **GitHub repo** | Select a repository from your account or paste any public or private GitHub repository URL, including a subfolder. GHbuilder detects Native Android (Gradle, Kotlin, AGP up to 9.x with Gradle 9.3.1), Flutter, Capacitor, and Web projects. |
-
-### App Configuration
-
-- **App name and package name:** For example, `My App` and `com.example.myapp`.
-- **Version and minimum Android version:** Set the minimum from API 21 (Android 5.0) to API 34 (Android 14). Generated apps target Android SDK 35 or 36.
-- **App icon:** Upload a PNG, JPG, WebP, or SVG file. GHbuilder generates all Android mipmap densities automatically.
-- **Permissions:** Enable only what your app needs: Internet, Camera, Microphone, GPS location, storage and files, and notifications (Android 13 and later).
-
-Select **Build Signed APK**. After 5 to 10 minutes, download the APK from **History** or **My Apps**.
+> **Security note:** Your token never goes to any middleman server. It stays in your browser and talks strictly to official GitHub APIs. You can revoke or delete it in 1 click anytime from GitHub Settings.
 
 ---
 
-## Signing, Updates, and Keystore Management
+## Step 3: Sign In & Auto-Provision Your Build Workspace
 
-1. **Automatic persistent keystore:** On the first build for a package name, GHbuilder creates a unique release keystore (a `.jks` file and a credentials `.json` file) in `.ghbuilder/keys/` inside your `ghbuilder-studio` repository. Future versions (v2, v3, and so on) install over v1 without issues.
-2. **Custom keystore:** You can upload your own `.jks` or `.keystore` file, along with its password and alias, in the build form.
-3. **Global GitHub Secrets (optional):** Repository secrets named `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` can serve as a global fallback.
-4. **Updates and keystore backup:** In **My Apps**, select **Build Update** to pre-fill the settings and increment `versionCode` automatically. Select the key icon on any app card to download its `.jks` file and view or copy the keystore password, key alias, and key password.
+1. Go back to GHbuilder and paste your `ghp_...` token into the **GitHub Classic Token** field.
+2. Under **Workspace repository visibility (`ghbuilder-studio`)**, choose:
+   - **Private (Recommended):** Keeps your app configurations, keystores, and builds private to your account (GitHub gives 2,000 free Actions minutes/month on private repos).
+   - **Public (Open Source):** Makes your workspace public and gives unlimited free Actions minutes on GitHub.
+3. Check **Remember on this device** if you are on your personal phone or PC (uncheck on shared devices).
+4. Tap **Connect & Continue**.
+5. Wait a few seconds—GHbuilder automatically creates your `ghbuilder-studio` repository and installs the Android build workflow.
+   - *If an **Update** prompt appears later when a newer workflow version is released, click **Update** to stay on the latest compiler.*
 
-> **Important:** Keep your `.jks` file and passwords private and backed up. If you lose them, you cannot install updates over an existing installation or publish updates to Google Play.
+---
+
+## Step 4: Create a New Project & Pick Your Source
+
+1. From the **Projects** tab, tap **+ New Project**.
+2. Enter a project name and choose one of the **4 sources** under **01. Source & Content**:
+   - **Website:** Paste your live `https://` or `http://` website URL (for example `https://example.com`).
+   - **HTML code:** Paste your own HTML/CSS/JS, or pick one of the **7 Starter Templates** (*Link-in-Bio*, *Business Store*, *Offline Notes*, *News Reader*, *Live Radio/Stream*, *Interactive Quiz*, *Portfolio Site*) and edit interactively in **Open HTML Studio**.
+   - **ZIP file:** Upload any static website ZIP or Native Android/Flutter project ZIP (oversized ZIPs split into chunks automatically).
+   - **GitHub repo:** Select one of your repositories or paste any public GitHub URL, choose a branch and folder. For Native Android/Flutter projects, choose whether to **Customize here in GHbuilder** or keep settings **Already inside ZIP / Repo**.
+
+---
+
+## Step 5: Configure App Identity & Adaptive Icon
+
+Under **02. App Identity & Adaptive Icon**:
+
+1. **App name:** The display name shown under your app icon on Android (1–40 characters).
+2. **Package name:** A unique reverse-domain ID (for example `com.yourname.myapp`).
+   - Use lowercase letters and dots only (at least two segments, no spaces).
+   - **Important:** Do not change the Package Name later if you want to release updates over existing installs.
+3. **Version name & Version code:** Keep `1.0.0` and `1` for your first release. For future updates (`v2`, `v3`), increase Version Code to `2`, `3`, etc.
+4. **Minimum Android:** Default `Android 7.0 (API 24)` supports ~97% of active Android devices.
+5. **App icon & Adaptive Icon Studio (Optional):** Upload any PNG, JPG, SVG, or WebP image—adjust **Background** color, **Padding %**, and preview Squircle/Circle/Rounded shapes live.
+
+---
+
+## Step 6: Customize Appearance, Link Routing & Permissions
+
+Switch to the **Design & Web** tab:
+
+1. **Colors & Behavior:** Pick your **Status bar color**, **Splash background**, and toggle **Launch splash screen**, **Pull down to refresh**, **Fullscreen mode**, **Pinch-to-zoom**, and **Confirm exit on Back**.
+2. **Browser-friendly User-Agent:** Enable this if your website uses **Google Sign-In** or **online payment gateways**.
+3. **External links & Extra in-app domains:**
+   - **Open inside app:** Keeps all links inside your Android app.
+   - **Open in browser:** Opens third-party links in the phone's Chrome/default browser while keeping your own website (and any comma-separated hosts added to **Extra in-app domains**, such as OAuth or CDN domains) inside your app.
+4. **App Permissions:** Enable only what your app uses (**Internet** is required for web apps; optionally enable **Camera**, **Microphone**, **Location**, **Storage / Files**, **Notifications**).
+5. **Pro Features (Optional):** Expand **Native Bottom Navigation Bar (0–5 tabs)** or **WebView Pro, JS Bridge & Security** for bottom tabs, `window.GHBridge` native APIs, PIN/Biometric App Lock, Deep Links, OTA web updates, or Custom CSS/JS.
+
+---
+
+## Step 7: Choose Output Format, Signing & Start the Build
+
+Switch to the **Build & Sign** tab:
+
+1. **Output Format:**
+   - **APK (Direct Install):** Best for installing directly on Android phones and sharing with users.
+   - **AAB (Google Play Store):** Required bundle format for uploading to Google Play Console.
+   - **APK + AAB:** Compiles both files in one run.
+2. **Build variant:** Keep **Release (Signed Production)** for real apps (choose **Debug** only for quick test builds).
+3. **Size Optimization (Optional):**
+   - **Optimize & shrink with R8:** Reduces app size and outputs `mapping.txt`.
+   - **Split APK by CPU ABI:** Generates smaller per-CPU APKs plus a universal APK (automatically handled safely alongside AAB builds).
+4. **Release Signing (APK Key):** Keep **Auto Release Key** selected. GHbuilder automatically generates and safely stores a dedicated `.jks` key per package inside `.ghbuilder/keys/` in your repo so future updates install cleanly without uninstalling v1.
+5. Tap **Store Check** (optional) to verify Play Store readiness, then tap **Build Signed APK**.
+6. Keep the page open for a few seconds while files upload to GitHub, until **Build started** appears.
+
+---
+
+## Step 8: Track Progress & Download the Built APK
+
+1. Open the **History** tab (or **Store & Releases → Releases** inside your project).
+2. Watch the live build progress—compiling on GitHub Actions typically takes **5–10 minutes**.
+3. When the status turns **Done**:
+   - Tap **Download APK** directly on your phone, **or**
+   - Tap **QR Install** and scan the QR code with another Android phone's camera.
+
+> **Important if your workspace repo is Private:**  
+> When tapping **Download APK** or scanning the QR link for a **Private** repository, make sure you are signed in to your GitHub account inside your phone's browser (Chrome), otherwise GitHub will show a `404` page.
+
+---
+
+## Step 9: Install & Run the APK on Your Android Phone
+
+1. Open your phone's **Downloads** app (or Chrome → **Downloads**) and tap the downloaded `.apk` file.
+2. **Allow unknown apps (first time only):**
+   - If Android prompts *"For your security, your phone isn't allowed to install unknown apps from this source"*, tap **Settings** → turn ON **Allow from this source** → go back.
+3. Tap **Install**.
+4. **Google Play Protect prompt (normal for self-signed APKs):**
+   - Because the APK is signed by your personal key and not yet downloaded from Google Play Store, Play Protect may say *"Unrecognized app"* or *"Play Protect doesn't recognize this app's developer"*.
+   - Tap **More details** → tap **Install anyway** (or allow the quick Play Protect scan if prompted).
+5. Once installation finishes, tap **Open**—your Android app is now installed and running on your phone!
+
+---
+
+## Step 10: Keystore Backup, App Updates (v2+) & Public Repos
+
+- **Back up your Keystore:** Go to **Projects** (or **Store & Releases**) → **Keystore**, download your `.jks` file, and copy the passwords somewhere safe. Losing this key prevents updating existing installations or Play Store listings.
+- **Release app updates (`v2`, `v3`…):** Open your project card → **Build Update**, edit any settings, keep the same **Package name**, let **Version code** increment (`2`), and build again. Users can install `v2` right over `v1` without losing data.
+- **Publish a Public Open-Source App Repo:** Under **Store & Releases → Export & Audit → Create Public App Repo on GitHub**, you can push a ready repository with your Android Gradle project, `Build with GHbuilder` README badge, and a self-contained GitHub Actions workflow so builds run automatically inside that repo too.
 
 ---
 
 ## Troubleshooting
 
-| Issue | Cause and Solution |
-|---|---|
-| Missing `workflow` permission error | Enable both `repo` and `workflow` scopes on your Classic Token. |
-| Invalid or expired token | Copy the full token without extra spaces, or generate a new Classic Token. |
-| Build does not start | Enable GitHub Actions in your private repository: **Settings → Actions → General → Allow all actions**. |
-| Build fails | Open **Build log** in the **History** tab to see the exact Gradle, Flutter, or SDK error. |
-| APK download link does not open | Sign in to GitHub in your browser. Downloads from private repositories require authentication. |
-| Keystore not found in the modal | Keystores are created in `.ghbuilder/keys/` after the first build completes, unless you use global GitHub Secrets. |
-
----
-
-## Security and Privacy
-
-- Your token is stored in browser storage (`localStorage` or `sessionStorage`) and sent only to `https://api.github.com`.
-- A strict Content Security Policy (`default-src 'self'`) blocks external scripts and third-party trackers.
-- Temporary source files pushed for a build are removed from the repository after the APK release is published.
-- Keep your build repository private. On shared devices, select **Remove token from this device** in **Settings**.
+| Issue | Solution |
+| --- | --- |
+| *"Missing workflow permission"* error | Recreate or update your Classic Token on GitHub with both **`repo`** and **`workflow`** checkboxes enabled. |
+| Download link shows `404` | Your workspace is Private—sign in to GitHub in your mobile Chrome browser before downloading the APK. |
+| Build fails on external Native/Flutter repo | Open **Build log** in **History** to inspect the exact Gradle/Flutter error (e.g., missing `google-services.json` or repo syntax issues). |
+| App installed, but old changes still show | Reload GHbuilder once to refresh cached workflows, and bump **Version code** before building an update. |
+| Cannot install update over old APK | Ensure **Package name** matches the previous version and use the same saved **Release Key** (`.jks`). |
