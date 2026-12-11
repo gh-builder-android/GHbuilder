@@ -73,3 +73,22 @@ test('workflow names release APK and AAB as <AppName>-GHbuilder-<Version>', () =
   assert.match(wf, /ghbuilder-blobs:/);
 });
 
+test('workflow sets git author and committer identity before any git commit-tree or git commit', () => {
+  assert.match(wf, /GIT_AUTHOR_NAME:\s*"ghbuilder-bot"/);
+  assert.match(wf, /GIT_AUTHOR_EMAIL:\s*"ghbuilder-bot@users\.noreply\.github\.com"/);
+  assert.match(wf, /GIT_COMMITTER_NAME:\s*"ghbuilder-bot"/);
+  assert.match(wf, /GIT_COMMITTER_EMAIL:\s*"ghbuilder-bot@users\.noreply\.github\.com"/);
+
+  const commitTreeIdx = wf.indexOf('git commit-tree');
+  const firstConfigIdx = wf.indexOf('git config user.name');
+  const firstEmailIdx = wf.indexOf('git config user.email');
+  assert.ok(commitTreeIdx > 0);
+  assert.ok(firstConfigIdx > 0 && firstConfigIdx < commitTreeIdx);
+  assert.ok(firstEmailIdx > 0 && firstEmailIdx < commitTreeIdx);
+
+  const cleanupIdx = wf.indexOf('Remove build sources from repository');
+  const cleanupConfigIdx = wf.indexOf('git config user.name', cleanupIdx);
+  const cleanupCommitIdx = wf.indexOf('git commit -q -m', cleanupIdx);
+  assert.ok(cleanupIdx > 0 && cleanupConfigIdx > cleanupIdx && cleanupCommitIdx > cleanupConfigIdx);
+});
+

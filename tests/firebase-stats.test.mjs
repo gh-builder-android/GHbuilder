@@ -55,3 +55,14 @@ test('Firebase Hosting config, Firestore rules, and GitHub Action workflow are p
   assert.match(actionWf, /projectId:\s*apk-builder-gh/);
   assert.match(actionWf, /ghbuilder\.web\.app/);
 });
+
+test('index.html exposes OpenGraph and Twitter large social preview image tags', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const expectedImg = 'https://gh-builder-android.github.io/GHbuilder/og-image.png';
+  assert.match(html, new RegExp(`property="og:image"\\s+content="${expectedImg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+  assert.match(html, new RegExp(`property="og:image:secure_url"\\s+content="${expectedImg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+  assert.match(html, /property="og:image:width"\s+content="1038"/);
+  assert.match(html, /property="og:image:height"\s+content="545"/);
+  assert.match(html, /name="twitter:card"\s+content="summary_large_image"/);
+  assert.match(html, new RegExp(`name="twitter:image"\\s+content="${expectedImg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+});

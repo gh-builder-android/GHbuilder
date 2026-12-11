@@ -30,6 +30,10 @@ jobs:
       RUN_LABEL: ${{ inputs.run_label }}
       BUILD_DIR: builds/${{ inputs.build_id }}
       HAS_KS: ${{ secrets.KEYSTORE_B64 != '' && 'yes' || 'no' }}
+      GIT_AUTHOR_NAME: "ghbuilder-bot"
+      GIT_AUTHOR_EMAIL: "ghbuilder-bot@users.noreply.github.com"
+      GIT_COMMITTER_NAME: "ghbuilder-bot"
+      GIT_COMMITTER_EMAIL: "ghbuilder-bot@users.noreply.github.com"
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -1050,6 +1054,9 @@ jobs:
             exit 1
           fi
 
+          git config user.name "ghbuilder-bot"
+          git config user.email "ghbuilder-bot@users.noreply.github.com"
+
           BLOB_META="{}"
           BLOB_ARGS=()
           TMP_IDX="$RUNNER_TEMP/ghb-asset.idx"
@@ -1058,24 +1065,35 @@ jobs:
           if [ -n "${OUT_APK:-}" ] && [ -f "$OUT_APK" ]; then
             SZ=$(wc -c < "$OUT_APK" | tr -d ' ')
             if [ "$SZ" -le "$MAX_BLOB" ]; then
-              SHA=$(git hash-object -w "$OUT_APK")
-              GIT_INDEX_FILE="$TMP_IDX" git update-index --add --cacheinfo "100644,$SHA,$(basename "$OUT_APK")"
-              BLOB_ARGS+=(apk "$SHA")
+              if SHA=$(git hash-object -w "$OUT_APK") && GIT_INDEX_FILE="$TMP_IDX" git update-index --add --cacheinfo "100644,$SHA,$(basename "$OUT_APK")"; then
+                BLOB_ARGS+=(apk "$SHA")
+              else
+                echo "::warning::APK blob indexing skipped"
+              fi
             fi
           fi
           if [ -n "${OUT_AAB:-}" ] && [ -f "$OUT_AAB" ]; then
             SZ=$(wc -c < "$OUT_AAB" | tr -d ' ')
             if [ "$SZ" -le "$MAX_BLOB" ]; then
-              SHA=$(git hash-object -w "$OUT_AAB")
-              GIT_INDEX_FILE="$TMP_IDX" git update-index --add --cacheinfo "100644,$SHA,$(basename "$OUT_AAB")"
-              BLOB_ARGS+=(aab "$SHA")
+              if SHA=$(git hash-object -w "$OUT_AAB") && GIT_INDEX_FILE="$TMP_IDX" git update-index --add --cacheinfo "100644,$SHA,$(basename "$OUT_AAB")"; then
+                BLOB_ARGS+=(aab "$SHA")
+              else
+                echo "::warning::AAB blob indexing skipped"
+              fi
             fi
           fi
           if [ "${#BLOB_ARGS[@]}" -gt 0 ]; then
-            TREE_SHA=$(GIT_INDEX_FILE="$TMP_IDX" git write-tree)
-            COMMIT_SHA=$(printf 'GHbuilder release assets %s\n' "$BUILD_ID" | git commit-tree "$TREE_SHA")
-            if git push --force -q origin "$COMMIT_SHA:refs/ghbuilder/build-$BUILD_ID"; then
+            if TREE_SHA=$(GIT_INDEX_FILE="$TMP_IDX" git write-tree) && \
+               COMMIT_SHA=$(printf 'GHbuilder release assets %s\n' "$BUILD_ID" | \
+                 GIT_AUTHOR_NAME="ghbuilder-bot" \
+                 GIT_AUTHOR_EMAIL="ghbuilder-bot@users.noreply.github.com" \
+                 GIT_COMMITTER_NAME="ghbuilder-bot" \
+                 GIT_COMMITTER_EMAIL="ghbuilder-bot@users.noreply.github.com" \
+                 git commit-tree "$TREE_SHA") && \
+               git push --force -q origin "$COMMIT_SHA:refs/ghbuilder/build-$BUILD_ID"; then
               BLOB_META=$(python3 -c 'import json,sys; it=iter(sys.argv[1:]); print(json.dumps(dict(zip(it,it)), separators=(",",":")))' "${BLOB_ARGS[@]}")
+            else
+              echo "::warning::Release asset git blob caching skipped; direct release download remains available"
             fi
           fi
           rm -f "$TMP_IDX"
@@ -1108,7 +1126,7 @@ jobs:
           fi
 
           for attempt in 1 2 3; do
-            git pull --rebase -q origin "$GITHUB_REF_NAME" || true
+            git pull --rebase -q origin "$GITHUB_REF_NAME" || git rebase --abort >/dev/null 2>&1 || true
             if [ -d "$BUILD_DIR" ]; then
               git rm -r -q "$BUILD_DIR" || true
             fi
