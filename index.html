@@ -11,13 +11,6 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://avatars.githubusercontent.com; frame-src blob:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
 
   <title>GHbuilder — Free Cloud Android APK Studio on GitHub</title>
-   <meta property="og:image" content="https://gh-builder-android.github.io/GHbuilder/og-image.png">
-  <meta property="og:image:width" content="1200">
-   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="GHbuilder - Website, HTML, ZIP and GitHub to signed Android APK and AAB">
-   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://gh-builder-android.github.io/GHbuilder/og-image.png">
-   <meta name="twitter:image:alt" content="GHbuilder - Website, HTML, ZIP and GitHub to signed Android APK and AAB">
   <meta name="description" content="Create, design, preview, and build signed Android APKs & Play Store AAB bundles from any website URL, HTML, ZIP archive, or GitHub repository." />
   <meta name="keywords" content="GHbuilder, GitHub APK builder, Website to APK, Play Store AAB builder, ZIP to APK, GitHub repo to APK, Flutter APK builder" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
@@ -816,6 +809,14 @@
                       </div>
                     </div>
 
+                    <div class="field hairline-top" id="encryptAssetsField">
+                      <label class="perm-chip">
+                        <input type="checkbox" id="encryptAssetsBox" name="encryptAssets" />
+                        <span data-i18n="encryptAssetsLabel">AES-256 encrypt HTML/ZIP assets &amp; config (Recommended)</span>
+                      </label>
+                      <p class="hint" data-i18n="encryptAssetsHint">Optional: seals offline files &amp; sensitive URLs/scripts with AES-256-GCM so renaming .apk to .zip or decompiling reveals unreadable encrypted data.</p>
+                    </div>
+
                     <fieldset class="field hairline-top" id="signingBox">
                       <legend data-i18n="signingLegend">Release Signing (APK Key)</legend>
                       <p class="hint sign-locked-note" id="signLockedNote" hidden></p>
@@ -1151,6 +1152,45 @@
       <!-- সেটিংস -->
       <section id="panel-settings" class="panel" role="tabpanel" hidden>
         <div class="settings-grid">
+          <div class="card accounts-card" id="accountsCard">
+            <h2 data-i18n="accountsCardTitle">GitHub Accounts</h2>
+            <p class="muted" data-i18n="accountsCardSub">Add multiple GitHub Classic Tokens on this device to view saved IDs and switch workspaces instantly.</p>
+            <ul id="accountsList" class="accounts-list"></ul>
+            <p id="accountsEmpty" class="hint" hidden data-i18n="accountsEmpty">No saved GitHub accounts yet. Add a token below.</p>
+            <form id="addAccountForm" class="form hairline-top" novalidate>
+              <h3 class="accounts-subhead" data-i18n="addAccountTitle">Add Another GitHub Account</h3>
+              <div class="field">
+                <label for="addAccountToken" data-i18n="addAccountTokenLabel">GitHub Classic Token</label>
+                <div class="input-with-btn">
+                  <input id="addAccountToken" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="tokenPlaceholder" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" required />
+                  <button id="addAccountTokenVisBtn" class="btn btn-sm input-vis-btn" type="button" data-i18n="tokenShow">Show</button>
+                </div>
+                <p class="hint">
+                  <a href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=GHbuilder+Android+Studio" target="_blank" rel="noopener noreferrer" data-i18n="createTokenBtn">Create GitHub Classic Token</a>
+                </p>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="addAccountVis" data-i18n="loginRepoVisLabel">Workspace repository visibility (ghbuilder-studio)</label>
+                  <select id="addAccountVis">
+                    <option value="private" data-i18n="visPrivate">Private (Recommended)</option>
+                    <option value="public" data-i18n="visPublic">Public (Open Source)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="check">
+                    <input id="addAccountRemember" type="checkbox" checked />
+                    <span data-i18n="rememberLabel">Remember on this device (personal device only)</span>
+                  </label>
+                </div>
+              </div>
+              <p class="form-error" id="addAccountError" role="alert"></p>
+              <div class="row-actions">
+                <button id="addAccountSubmit" class="btn btn-primary" type="submit" data-i18n="addAccountBtn">+ Add Account &amp; Switch</button>
+              </div>
+            </form>
+          </div>
+
           <div class="card">
             <h2 data-i18n="connection">Connection</h2>
             <p class="muted"><span data-i18n="userLabel">GitHub</span>: <strong class="mono-text" id="settingsUser"></strong></p>

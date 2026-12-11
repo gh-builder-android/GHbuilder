@@ -1,6 +1,6 @@
 /* GHbuilder Project-First Studio Panel — Zero inline scripts, strict DOM escaping via textContent. */
 import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=14';
-import { generateProject } from './android.js?v=14';
+import { generateProject, sealProjectAssets } from './android.js?v=14';
 import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=14';
 import {
   GHBRIDGE_SNIPPETS,
@@ -53,6 +53,8 @@ import {
 const WORKFLOW_PATH = '.github/workflows/build-apk.yml';
 const DEFAULT_BUILD_REPO = 'ghbuilder-studio';
 const SESSION_KEY = 'ghb.session';
+const ACCOUNTS_KEY = 'ghb.accounts';
+const ACCOUNTS_MIGRATED_KEY = 'ghb.accounts.migrated';
 const META_KEY = 'ghb.meta';
 const APPS_KEY = 'ghb.apps';
 const ARCHIVE_KEY = 'ghb.archive';
@@ -247,6 +249,108 @@ function readSession() {
   }
 }
 
+function accountScopeId() {
+  if (app.demoMode) return 'demo';
+  const login = String(app.user?.login || '').trim().toLowerCase();
+  return login;
+}
+
+function accountStorageKey(base) {
+  const scope = accountScopeId();
+  return scope ? `${base}.${scope}` : base;
+}
+
+function readAccountsFromStore(store, rememberFlag) {
+  try {
+    const raw = JSON.parse(store.getItem(ACCOUNTS_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((x) => x && typeof x === 'object' && x.login && x.token)
+      .map((x) => ({
+        login: String(x.login).trim(),
+        name: String(x.name || '').trim(),
+        avatarUrl: String(x.avatarUrl || '').trim(),
+        token: String(x.token).trim(),
+        repo: String(x.repo || `${x.login}/${DEFAULT_BUILD_REPO}`).trim(),
+        branch: String(x.branch || 'main').trim() || 'main',
+        repoIsPrivate: x.repoIsPrivate !== false,
+        remember: rememberFlag,
+        addedAt: String(x.addedAt || new Date().toISOString()),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function readSavedAccounts() {
+  const byLogin = new Map();
+  for (const item of [...readAccountsFromStore(sessionStorage, false), ...readAccountsFromStore(localStorage, true)]) {
+    byLogin.set(item.login.toLowerCase(), item);
+  }
+  return Array.from(byLogin.values()).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+}
+
+function writeSavedAccounts(accounts) {
+  const persisted = [];
+  const transient = [];
+  for (const acc of accounts) {
+    if (!acc?.login || !acc?.token) continue;
+    if (acc.remember) persisted.push(acc);
+    else transient.push(acc);
+  }
+  try {
+    if (persisted.length > 0) localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(persisted));
+    else localStorage.removeItem(ACCOUNTS_KEY);
+  } catch { /* ignore */ }
+  try {
+    if (transient.length > 0) sessionStorage.setItem(ACCOUNTS_KEY, JSON.stringify(transient));
+    else sessionStorage.removeItem(ACCOUNTS_KEY);
+  } catch { /* ignore */ }
+}
+
+function upsertSavedAccount(entry) {
+  if (!entry?.login || !entry?.token) return readSavedAccounts();
+  const list = readSavedAccounts().filter((x) => x.login.toLowerCase() !== String(entry.login).toLowerCase());
+  list.push({
+    login: String(entry.login).trim(),
+    name: String(entry.name || '').trim(),
+    avatarUrl: String(entry.avatarUrl || '').trim(),
+    token: String(entry.token).trim(),
+    repo: String(entry.repo || `${entry.login}/${DEFAULT_BUILD_REPO}`).trim(),
+    branch: String(entry.branch || 'main').trim() || 'main',
+    repoIsPrivate: entry.repoIsPrivate !== false,
+    remember: Boolean(entry.remember),
+    addedAt: String(entry.addedAt || new Date().toISOString()),
+  });
+  writeSavedAccounts(list);
+  return list;
+}
+
+function removeSavedAccount(login) {
+  if (!login) return readSavedAccounts();
+  const target = String(login).toLowerCase();
+  const next = readSavedAccounts().filter((x) => x.login.toLowerCase() !== target);
+  writeSavedAccounts(next);
+  return next;
+}
+
+function ensureAccountMigration() {
+  const scope = accountScopeId();
+  if (!scope || scope === 'demo') return;
+  try {
+    if (localStorage.getItem(ACCOUNTS_MIGRATED_KEY)) return;
+    if (readSavedAccounts().length > 1) return;
+    for (const base of [META_KEY, APPS_KEY, ARCHIVE_KEY]) {
+      const legacy = localStorage.getItem(base);
+      const scoped = `${base}.${scope}`;
+      if (legacy && !localStorage.getItem(scoped)) {
+        localStorage.setItem(scoped, legacy);
+      }
+    }
+    localStorage.setItem(ACCOUNTS_MIGRATED_KEY, scope);
+  } catch { /* ignore */ }
+}
+
 function saveSession(data, remember) {
   clearSession();
   try {
@@ -262,7 +366,7 @@ function clearSession() {
 }
 
 function readMeta() {
-  try { return JSON.parse(localStorage.getItem(META_KEY) || '{}'); } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(accountStorageKey(META_KEY)) || '{}'); } catch { return {}; }
 }
 
 function rememberBuild(id, info) {
@@ -272,12 +376,12 @@ function rememberBuild(id, info) {
     const keys = Object.keys(meta).sort((a, b) => (meta[b].createdAt > meta[a].createdAt ? 1 : -1));
     const trimmed = {};
     for (const k of keys.slice(0, 120)) trimmed[k] = meta[k];
-    localStorage.setItem(META_KEY, JSON.stringify(trimmed));
+    localStorage.setItem(accountStorageKey(META_KEY), JSON.stringify(trimmed));
   } catch { /* ignore */ }
 }
 
 function readLocalApps() {
-  try { return JSON.parse(localStorage.getItem(APPS_KEY) || '{}'); } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(accountStorageKey(APPS_KEY)) || '{}'); } catch { return {}; }
 }
 
 function projectKey(profile) {
@@ -290,7 +394,7 @@ function saveLocalApp(profile) {
     const key = projectKey(profile);
     profile.id = key;
     map[key] = profile;
-    localStorage.setItem(APPS_KEY, JSON.stringify(map));
+    localStorage.setItem(accountStorageKey(APPS_KEY), JSON.stringify(map));
   } catch { /* ignore */ }
 }
 
@@ -298,12 +402,12 @@ function removeLocalApp(key) {
   try {
     const map = readLocalApps();
     delete map[key];
-    localStorage.setItem(APPS_KEY, JSON.stringify(map));
+    localStorage.setItem(accountStorageKey(APPS_KEY), JSON.stringify(map));
   } catch { /* ignore */ }
 }
 
 function readLocalArchive() {
-  try { return JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}'); } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(accountStorageKey(ARCHIVE_KEY)) || '{}'); } catch { return {}; }
 }
 
 function writeLocalArchiveMap(items) {
@@ -315,7 +419,7 @@ function writeLocalArchiveMap(items) {
       item.id = key;
       map[key] = item;
     }
-    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(map));
+    localStorage.setItem(accountStorageKey(ARCHIVE_KEY), JSON.stringify(map));
   } catch { /* ignore */ }
 }
 
@@ -325,7 +429,7 @@ function saveLocalArchiveItem(item) {
     const key = projectKey(item);
     item.id = key;
     map[key] = item;
-    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(map));
+    localStorage.setItem(accountStorageKey(ARCHIVE_KEY), JSON.stringify(map));
   } catch { /* ignore */ }
 }
 
@@ -333,7 +437,7 @@ function removeLocalArchiveItem(key) {
   try {
     const map = readLocalArchive();
     delete map[key];
-    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(map));
+    localStorage.setItem(accountStorageKey(ARCHIVE_KEY), JSON.stringify(map));
   } catch { /* ignore */ }
 }
 
@@ -626,6 +730,47 @@ async function ensureWorkflowInstalled() {
   }
 }
 
+function resetAccountWorkspaceState() {
+  closeKeystoreModal();
+  closeQrModal();
+  closeArchiveConfirmModal();
+  closeHtmlStudioModal(false);
+  clearFrameBlob($('#previewLiveFrame'), 'previewBlobUrl');
+  $('#newProjectOverlay').hidden = true;
+  for (const timer of app.polls.values()) clearTimeout(timer);
+  app.polls.clear();
+  Object.assign(app, {
+    repoList: null,
+    tree: null,
+    apps: [],
+    archive: [],
+    runs: [],
+    releases: [],
+    activeProject: null,
+    pendingArchiveTarget: null,
+    repackagingFrom: null,
+    activeKeystore: null,
+    loadedIconImg: null,
+    loadedIconDataUrl: '',
+  });
+  app.branchesCache.clear();
+  app.repoSha256Map.clear();
+  $('#appsList')?.replaceChildren();
+  $('#historyList')?.replaceChildren();
+  $('#wsBuildsList')?.replaceChildren();
+  if ($('#appsEmpty')) $('#appsEmpty').hidden = true;
+  if ($('#historyEmpty')) $('#historyEmpty').hidden = true;
+  if ($('#wsBuildsEmpty')) $('#wsBuildsEmpty').hidden = true;
+  if ($('#repoSelect')) fillSelect($('#repoSelect'), [], 'pickRepo');
+  if ($('#branchSelect')) fillSelect($('#branchSelect'), [], 'pickBranchFirst');
+  if ($('#folderSelect')) fillSelect($('#folderSelect'), [], 'pickBranchFirst');
+  if ($('#projectsHomeView') && $('#projectWorkspaceView')) {
+    $('#projectsHomeView').hidden = false;
+    $('#projectWorkspaceView').hidden = true;
+  }
+  clearUpdateMode();
+}
+
 async function connect(token, isPrivate = true, remember = false) {
   const gh = createGitHub(token);
   const user = await gh.getUser();
@@ -639,13 +784,26 @@ async function connect(token, isPrivate = true, remember = false) {
 
   if (!info.permissions || !info.permissions.push) throw new Error(t('errPermission'));
 
+  resetAccountWorkspaceState();
+  app.demoMode = false;
   app.token = token;
   app.gh = gh;
   app.user = user;
   app.repo = info.full_name;
   app.repoIsPrivate = info.private !== false;
   app.branch = info.default_branch || 'main';
+  ensureAccountMigration();
   saveSession({ token, repo: info.full_name }, remember);
+  upsertSavedAccount({
+    login: user.login,
+    name: user.name || '',
+    avatarUrl: user.avatar_url || '',
+    token,
+    repo: info.full_name,
+    branch: app.branch,
+    repoIsPrivate: app.repoIsPrivate,
+    remember,
+  });
 }
 
 async function afterConnect() {
@@ -1403,6 +1561,7 @@ function openProjectWorkspace(profile, subtab = 'source') {
   if ($('#cleanUaBox')) $('#cleanUaBox').checked = Boolean(profile.cleanUserAgent);
   if ($('#r8ShrinkBox')) $('#r8ShrinkBox').checked = Boolean(profile.r8Shrink);
   if ($('#abiSplitBox')) $('#abiSplitBox').checked = Boolean(profile.abiSplit);
+  if ($('#encryptAssetsBox')) $('#encryptAssetsBox').checked = Boolean(profile.encryptAssets);
   if ($('#buildVariantSelect')) $('#buildVariantSelect').value = normalizeBuildVariant(profile.buildVariant);
   $('#orientationSelect').value = normalizeOrientation(profile.orientation);
   $('#externalLinksSelect').value = profile.externalLinks === 'external_browser' ? 'external_browser' : 'in_app';
@@ -1542,6 +1701,7 @@ function snapshotFormAsDraft(existing = app.activeProject) {
     cleanUserAgent: Boolean(form.querySelector('input[name="cleanUserAgent"]')?.checked),
     r8Shrink: Boolean(form.querySelector('input[name="r8Shrink"]')?.checked),
     abiSplit: Boolean(form.querySelector('input[name="abiSplit"]')?.checked),
+    encryptAssets: Boolean(form.querySelector('input[name="encryptAssets"]')?.checked),
     orientation: normalizeOrientation(fd.get('orientation')),
     externalLinks: fd.get('externalLinks') === 'external_browser' ? 'external_browser' : 'in_app',
     offlineMode: normalizeOfflineMode(fd.get('offlineMode')),
@@ -1786,6 +1946,7 @@ async function startBuild(v) {
         cleanUserAgent: Boolean(v.cleanUserAgent),
         r8Shrink: Boolean(v.r8Shrink),
         abiSplit: Boolean(v.abiSplit),
+        encryptAssets: Boolean(v.encryptAssets),
         admobAppId: ADMOB_APP_RE.test(v.admobAppId) ? v.admobAppId : '',
         admobBannerId: ADMOB_UNIT_RE.test(v.admobBannerId) ? v.admobBannerId : '',
         admobInterstitialId: ADMOB_UNIT_RE.test(v.admobInterstitialId) ? v.admobInterstitialId : '',
@@ -2830,9 +2991,154 @@ function renderHistoryItems(items, list, emptyEl) {
   }
 }
 
-/* ============ সেটিংস ============ */
+/* ============ সেটিংস ও মাল্টি-অ্যাকাউন্ট ============ */
+function renderAccountsList() {
+  const list = $('#accountsList');
+  const empty = $('#accountsEmpty');
+  if (!list) return;
+  const accounts = readSavedAccounts();
+  list.replaceChildren();
+  if (empty) empty.hidden = accounts.length > 0;
+
+  const activeLogin = !app.demoMode && app.user?.login ? app.user.login.toLowerCase() : '';
+  for (const acc of accounts) {
+    const isActive = activeLogin && acc.login.toLowerCase() === activeLogin;
+    const li = document.createElement('li');
+    li.className = isActive ? 'account-row is-active' : 'account-row';
+
+    const main = document.createElement('div');
+    main.className = 'account-main';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'account-avatar';
+    if (/^https:\/\//i.test(acc.avatarUrl)) {
+      const img = document.createElement('img');
+      img.src = acc.avatarUrl;
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = (acc.name || acc.login || 'GH').slice(0, 2).toUpperCase();
+    }
+
+    const copy = document.createElement('div');
+    copy.className = 'account-copy';
+    const title = document.createElement('strong');
+    title.className = 'account-name';
+    title.textContent = acc.name || acc.login;
+    const meta = document.createElement('span');
+    meta.className = 'account-meta mono-text';
+    meta.textContent = `@${acc.login} · ${acc.repo}`;
+    copy.append(title, meta);
+    main.append(avatar, copy);
+
+    const actions = document.createElement('div');
+    actions.className = 'account-actions';
+
+    if (isActive) {
+      const status = document.createElement('span');
+      status.className = 'account-active-status';
+      status.textContent = t('activeAccountLabel');
+      actions.appendChild(status);
+    } else {
+      const switchBtn = document.createElement('button');
+      switchBtn.type = 'button';
+      switchBtn.className = 'btn btn-primary btn-sm';
+      switchBtn.textContent = t('switchAccountBtn');
+      switchBtn.addEventListener('click', () => switchAccount(acc.login, switchBtn));
+      actions.appendChild(switchBtn);
+    }
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn btn-ghost btn-sm btn-danger-ghost';
+    removeBtn.textContent = t('removeAccountBtn');
+    removeBtn.addEventListener('click', () => deleteSavedAccountFlow(acc.login, removeBtn));
+    actions.appendChild(removeBtn);
+
+    li.append(main, actions);
+    list.appendChild(li);
+  }
+}
+
+async function applySwitchedWorkspace() {
+  const banner = $('#demoBanner');
+  if (banner) banner.hidden = true;
+  $('#whoami').textContent = `@${app.user.login}`;
+  $('#repoName').textContent = app.repo;
+  renderSettings();
+  await Promise.all([
+    loadRepoList().catch(() => undefined),
+    refreshApps().catch(() => undefined),
+    refreshHistory().catch(() => undefined),
+  ]);
+}
+
+async function switchAccount(login, btn = null) {
+  const entry = readSavedAccounts().find((a) => a.login.toLowerCase() === String(login || '').toLowerCase());
+  if (!entry) return;
+  setBusy(btn, true);
+  try {
+    const gh = createGitHub(entry.token);
+    const user = await gh.getUser();
+    const targetRepo = entry.repo || `${user.login}/${DEFAULT_BUILD_REPO}`;
+    let info = await gh.getRepo(targetRepo);
+    if (!info) {
+      info = await gh.createRepo(DEFAULT_BUILD_REPO, { isPrivate: entry.repoIsPrivate !== false });
+    }
+    if (!info.permissions || !info.permissions.push) throw new Error(t('errPermission'));
+
+    resetAccountWorkspaceState();
+    app.demoMode = false;
+    app.token = entry.token;
+    app.gh = gh;
+    app.user = user;
+    app.repo = info.full_name;
+    app.repoIsPrivate = info.private !== false;
+    app.branch = info.default_branch || 'main';
+    ensureAccountMigration();
+    saveSession({ token: entry.token, repo: info.full_name }, Boolean(entry.remember));
+    upsertSavedAccount({
+      ...entry,
+      login: user.login,
+      name: user.name || entry.name || '',
+      avatarUrl: user.avatar_url || entry.avatarUrl || '',
+      repo: info.full_name,
+      branch: app.branch,
+      repoIsPrivate: app.repoIsPrivate,
+    });
+    await ensureWorkflowInstalled();
+    await applySwitchedWorkspace();
+    notify(t('accountSwitchedNotice', { login: user.login }));
+  } catch (err) {
+    notify(errorText(err), true);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+
+async function deleteSavedAccountFlow(login, btn = null) {
+  const isRemovingActive = !app.demoMode && app.user?.login && app.user.login.toLowerCase() === String(login || '').toLowerCase();
+  const remaining = removeSavedAccount(login);
+  if (!isRemovingActive) {
+    renderSettings();
+    notify(t('accountRemovedNotice', { login }));
+    return;
+  }
+  if (remaining.length > 0) {
+    await switchAccount(remaining[0].login, btn);
+    notify(t('accountRemovedNotice', { login }));
+  } else {
+    logout();
+    notify(t('accountRemovedNotice', { login }));
+  }
+}
+
 function renderSettings() {
-  $('#settingsUser').textContent = app.user ? `@${app.user.login}` : '';
+  const display = app.user
+    ? (app.user.name ? `${app.user.name} (@${app.user.login})` : `@${app.user.login}`)
+    : '';
+  $('#settingsUser').textContent = display;
   $('#settingsRepo').textContent = app.repo ?? '';
   const visEl = $('#settingsRepoVis');
   if (visEl) {
@@ -2845,27 +3151,18 @@ function renderSettings() {
     toggleBtn.dataset.i18n = key;
     toggleBtn.textContent = t(key);
   }
+  renderAccountsList();
   updatePwaInstallUI();
 }
 
 function logout() {
   clearSession();
-  closeKeystoreModal();
-  closeQrModal();
-  closeArchiveConfirmModal();
-  closeHtmlStudioModal(false);
-  clearFrameBlob($('#previewLiveFrame'), 'previewBlobUrl');
-  $('#newProjectOverlay').hidden = true;
+  resetAccountWorkspaceState();
   if ($('#demoBanner')) $('#demoBanner').hidden = true;
-  for (const timer of app.polls.values()) clearTimeout(timer);
-  app.polls.clear();
   Object.assign(app, {
-    token: null, gh: null, repo: null, repoIsPrivate: true, user: null, demoMode: false, repoList: null, tree: null,
-    apps: [], archive: [], runs: [], releases: [], activeProject: null, pendingArchiveTarget: null,
-    repackagingFrom: null, activeKeystore: null,
+    token: null, gh: null, repo: null, repoIsPrivate: true, user: null, demoMode: false,
   });
   $('#tokenInput').value = '';
-  clearUpdateMode();
   showScreen('login');
 }
 
@@ -3048,6 +3345,44 @@ $('#loginForm').addEventListener('submit', async (e) => {
   }
 });
 
+$('#addAccountTokenVisBtn')?.addEventListener('click', () => {
+  const inp = $('#addAccountToken');
+  const btn = $('#addAccountTokenVisBtn');
+  if (!inp || !btn) return;
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  const key = show ? 'tokenHide' : 'tokenShow';
+  btn.dataset.i18n = key;
+  btn.textContent = t(key);
+});
+
+$('#addAccountForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const token = ($('#addAccountToken')?.value || '').trim();
+  const isPrivate = ($('#addAccountVis')?.value || 'private') !== 'public';
+  const remember = Boolean($('#addAccountRemember')?.checked);
+  const errEl = $('#addAccountError');
+  if (errEl) errEl.textContent = '';
+  if (!token) {
+    if (errEl) errEl.textContent = t('enterToken');
+    return;
+  }
+  const btn = $('#addAccountSubmit') || e.submitter;
+  setBusy(btn, true);
+  try {
+    await connect(token, isPrivate, remember);
+    if ($('#addAccountToken')) $('#addAccountToken').value = '';
+    await ensureWorkflowInstalled();
+    await applySwitchedWorkspace();
+    notify(t('accountAddedNotice', { login: app.user.login }));
+  } catch (err) {
+    if (errEl) errEl.textContent = errorText(err);
+    notify(errorText(err), true);
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
 $('#toggleRepoVisBtn')?.addEventListener('click', async (e) => {
   if (app.demoMode || !app.gh || !app.repo) return notify(t('demoCloudNotice'), true);
   const btn = e.currentTarget;
@@ -3056,6 +3391,10 @@ $('#toggleRepoVisBtn')?.addEventListener('click', async (e) => {
   try {
     const updated = await app.gh.updateRepoVisibility(app.repo, nextPrivate);
     app.repoIsPrivate = updated?.private !== false;
+    if (app.user?.login) {
+      const existing = readSavedAccounts().find((x) => x.login.toLowerCase() === app.user.login.toLowerCase());
+      if (existing) upsertSavedAccount({ ...existing, repoIsPrivate: app.repoIsPrivate });
+    }
     renderSettings();
     notify(t('wsVisUpdated'));
   } catch (err) {
@@ -3077,7 +3416,19 @@ $('#setupCancel').addEventListener('click', logout);
 $('#brandReload')?.addEventListener('click', () => window.location.reload());
 $$('.tab[data-panel]').forEach((tab) => tab.addEventListener('click', () => showPanel(tab.dataset.panel)));
 $('#logoutBtn').addEventListener('click', logout);
-$('#forgetBtn').addEventListener('click', () => { logout(); notify(t('forgotNotice')); });
+$('#forgetBtn').addEventListener('click', async () => {
+  const login = !app.demoMode ? app.user?.login : '';
+  if (login) {
+    const remaining = removeSavedAccount(login);
+    if (remaining.length > 0) {
+      await switchAccount(remaining[0].login);
+      notify(t('forgotNotice'));
+      return;
+    }
+  }
+  logout();
+  notify(t('forgotNotice'));
+});
 
 /* Projects Home, Import JSON & New Project modal */
 $('#projectSearch')?.addEventListener('input', renderFilteredProjects);
@@ -3166,6 +3517,7 @@ $('#newProjectForm')?.addEventListener('submit', async (e) => {
     cleanUserAgent: false,
     r8Shrink: false,
     abiSplit: false,
+    encryptAssets: false,
     orientation: 'auto',
     externalLinks: 'in_app',
     offlineMode: 'card',
@@ -3485,13 +3837,15 @@ $('#exportStudioZipBtn')?.addEventListener('click', async (e) => {
         cleanUserAgent: draft.cleanUserAgent,
         r8Shrink: draft.r8Shrink,
         abiSplit: draft.abiSplit,
+        encryptAssets: Boolean(draft.encryptAssets),
         admobAppId: ADMOB_APP_RE.test(draft.admobAppId || '') ? draft.admobAppId : '',
         admobBannerId: ADMOB_UNIT_RE.test(draft.admobBannerId || '') ? draft.admobBannerId : '',
         admobInterstitialId: ADMOB_UNIT_RE.test(draft.admobInterstitialId || '') ? draft.admobInterstitialId : '',
       },
       webFiles,
     );
-    const zipBytes = buildZipArchive(projectFiles);
+    const finalProjectFiles = draft.encryptAssets ? await sealProjectAssets(projectFiles) : projectFiles;
+    const zipBytes = buildZipArchive(finalProjectFiles);
     const slug = makeProjectSlug(draft.appName || pkg || 'android-app');
     downloadBlob(new Blob([zipBytes], { type: 'application/zip' }), `${slug}-android-studio.zip`);
     notify(t('zipExportedNotice'));
@@ -3606,6 +3960,7 @@ $('#createPublicRepoBtn')?.addEventListener('click', async (e) => {
       cleanUserAgent: draft.cleanUserAgent,
       r8Shrink: draft.r8Shrink,
       abiSplit: draft.abiSplit,
+      encryptAssets: Boolean(draft.encryptAssets),
       admobAppId: ADMOB_APP_RE.test(draft.admobAppId || '') ? draft.admobAppId : '',
       admobBannerId: ADMOB_UNIT_RE.test(draft.admobBannerId || '') ? draft.admobBannerId : '',
       admobInterstitialId: ADMOB_UNIT_RE.test(draft.admobInterstitialId || '') ? draft.admobInterstitialId : '',
@@ -3746,16 +4101,29 @@ async function boot() {
   setBootStatus('connectingGitHub');
   showScreen('boot');
   try {
+    const remembered = Boolean((() => { try { return localStorage.getItem(SESSION_KEY); } catch { return null; } })());
     const gh = createGitHub(session.token);
     const user = await gh.getUser();
     const info = await gh.getRepo(session.repo);
     if (!info) throw new Error(t('errNotFound'));
+    app.demoMode = false;
     app.token = session.token;
     app.gh = gh;
     app.user = user;
     app.repo = info.full_name;
     app.repoIsPrivate = info.private !== false;
     app.branch = info.default_branch || 'main';
+    ensureAccountMigration();
+    upsertSavedAccount({
+      login: user.login,
+      name: user.name || '',
+      avatarUrl: user.avatar_url || '',
+      token: session.token,
+      repo: info.full_name,
+      branch: app.branch,
+      repoIsPrivate: app.repoIsPrivate,
+      remember: remembered,
+    });
     await afterConnect();
   } catch (err) {
     clearSession();

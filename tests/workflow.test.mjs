@@ -60,4 +60,9 @@ test('root reusable composite GitHub Action exposes inputs, outputs, and uses ge
   assert.match(actionYml, /-PghbNoAbiSplit=true/);
 });
 
+test('workflow seals offline assets with GHBuilderSeal.java before Gradle runs', () => {
+  assert.match(wf, /GHBuilderSeal\.java/);
+  assert.match(wf, /ghbuilder-vault-seal\.json/);
+});
+
 

@@ -706,6 +706,10 @@ jobs:
           OUT_FMT="${OUTPUT_FORMAT:-apk}"
           BUILD_VAR="${BUILD_VARIANT:-release}"
 
+          if [ -f "$TARGET/GHBuilderSeal.java" ] && [ -f "$TARGET/ghbuilder-vault-seal.json" ]; then
+            (cd "$TARGET" && java GHBuilderSeal.java && rm -f GHBuilderSeal.java ghbuilder-vault-seal.json)
+          fi
+
           if [ "$MODE" = "flutter" ]; then
             cd "$TARGET"
             flutter pub get

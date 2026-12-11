@@ -1209,6 +1209,7 @@ export function generatePublicRepoBundle({
   cleanUserAgent = false,
   r8Shrink = true,
   abiSplit = false,
+  encryptAssets = false,
   admobAppId = '',
   admobBannerId = '',
   admobInterstitialId = '',
@@ -1319,6 +1320,11 @@ jobs:
             tar --exclude='.git' --exclude='node_modules' --exclude='.github' -C web -cf - . | tar -C app/src/main/assets/www -xf -
           fi
 
+          if [ -f "GHBuilderSeal.java" ] && [ -f "ghbuilder-vault-seal.json" ]; then
+            java GHBuilderSeal.java
+            rm -f GHBuilderSeal.java ghbuilder-vault-seal.json
+          fi
+
           VARIANT="\${IN_VARIANT:-\$DEF_VARIANT}"
           if [ "\$VARIANT" != "debug" ]; then
             KEY_FILE="\$RUNNER_TEMP/ghbuilder-release.jks"
@@ -1407,6 +1413,7 @@ jobs:
     externalLinks: extLinks,
     outputFormat: fmt,
     buildVariant: variant,
+    encryptAssets: Boolean(encryptAssets),
     generator: 'ghbuilder',
   }, null, 2)}\n`;
 
@@ -1454,6 +1461,7 @@ jobs:
         cleanUserAgent,
         r8Shrink,
         abiSplit,
+        encryptAssets: Boolean(encryptAssets),
         admobAppId,
         admobBannerId,
         admobInterstitialId,

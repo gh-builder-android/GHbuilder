@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateProject, xmlEscape } from '../js/android.js';
+import { createHash, webcrypto } from 'node:crypto';
+import { generateProject, sealProjectAssets, xmlEscape } from '../js/android.js';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -294,5 +295,64 @@ test('vector drawables, smart external_browser routing, cache_first, OTA, ABI sp
     assert.ok(activity.includes(`public ${retType} ${method}(`), `Missing GHBridge method: ${method}`);
   }
 });
+
+test('encryptAssets seals sensitive config strings, emits GHVault/GHBuilderSeal, passes Java lexing, and encrypts www with AES-256-GCM', async () => {
+  const secretUrl = 'https://private-vault-api.internal/secret-path';
+  const secretJs = 'window.__SECRET_TOKEN__="tok_987654";';
+  const htmlCode = '<!doctype html><html><body><h1>Sealed App</h1></body></html>';
+  const files = generateProject({
+    ...base,
+    startUrl: secretUrl,
+    customJs: secretJs,
+    customCss: '.secret-box { display: block; }',
+    allowedDomains: ['vault.cdn.internal'],
+    encryptAssets: true,
+    bottomNav: [
+      { label: 'Home', url: secretUrl, icon: 'home' },
+      { label: 'Data', url: '/data', icon: 'news' },
+    ],
+  }, new Map([['index.html', enc.encode(htmlCode)], ['app/main.js', enc.encode(secretJs)]]));
+
+  assert.ok(files.has('app/src/main/java/com/example/app/GHVault.java'));
+  assert.ok(files.has('GHBuilderSeal.java'));
+  assert.ok(files.has('ghbuilder-vault-seal.json'));
+
+  const activity = dec.decode(files.get('app/src/main/java/com/example/app/MainActivity.java'));
+  const vaultJava = dec.decode(files.get('app/src/main/java/com/example/app/GHVault.java'));
+  const sealJava = dec.decode(files.get('GHBuilderSeal.java'));
+
+  assertValidJavaLexing(activity, 'MainActivity.java (sealed)');
+  assertValidJavaLexing(vaultJava, 'GHVault.java');
+  assertValidJavaLexing(sealJava, 'GHBuilderSeal.java');
+
+  // Sensitive strings must not sit in plaintext inside MainActivity.java
+  assert.equal(activity.includes(secretUrl), false);
+  assert.equal(activity.includes('tok_987654'), false);
+  assert.equal(activity.includes('vault.cdn.internal'), false);
+  assert.match(activity, /GHVault\.s\(0\)/);
+  assert.match(activity, /shouldInterceptRequest/);
+  assert.match(activity, /appassets\.ghb\.local/);
+  assert.match(activity, /VAULT_SEALED = true/);
+
+  // Verify WebCrypto sealing round-trip for offline assets
+  const sealMeta = JSON.parse(dec.decode(files.get('ghbuilder-vault-seal.json')));
+  const sealedMap = await sealProjectAssets(files);
+  assert.equal(sealedMap.has('GHBuilderSeal.java'), false);
+  assert.equal(sealedMap.has('ghbuilder-vault-seal.json'), false);
+  assert.equal(sealedMap.has('app/src/main/assets/www/index.html'), false);
+
+  const expectedHash = createHash('sha256').update(`${sealMeta.salt}:index.html`).digest('hex');
+  const binPath = `app/src/main/assets/v/${expectedHash}.bin`;
+  assert.ok(sealedMap.has(binPath), `Expected encrypted blob at ${binPath}`);
+
+  const blob = sealedMap.get(binPath);
+  const iv = blob.subarray(0, 12);
+  const cipher = blob.subarray(12);
+  const rawKey = Buffer.from(sealMeta.key, 'base64');
+  const cryptoKey = await webcrypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']);
+  const plainBuf = await webcrypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, cipher);
+  assert.equal(dec.decode(new Uint8Array(plainBuf)), htmlCode);
+});
+
 
 

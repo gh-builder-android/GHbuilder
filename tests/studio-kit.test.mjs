@@ -152,8 +152,13 @@ test('generatePublicRepoBundle outputs README badge, self-contained GitHub Actio
     appName: 'Offline Notes',
     packageName: 'com.alice.notes',
     html: '<h1>Hello</h1>',
+    encryptAssets: true,
   });
   assert.equal(htmlBundle.files.get('web/index.html'), '<h1>Hello</h1>');
   assert.equal(new TextDecoder().decode(htmlBundle.files.get('app/src/main/assets/www/index.html')), '<h1>Hello</h1>');
+  assert.ok(htmlBundle.files.has('app/src/main/java/com/alice/notes/GHVault.java'));
+  assert.ok(htmlBundle.files.has('GHBuilderSeal.java'));
+  assert.match(htmlBundle.files.get('.github/workflows/android-apk.yml'), /java GHBuilderSeal\.java/);
+  assert.equal(JSON.parse(htmlBundle.files.get('ghbuilder.config.json')).encryptAssets, true);
 });
 
