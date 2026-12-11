@@ -220,5 +220,25 @@ export function createGitHub(token) {
         return [];
       }
     },
+    async downloadReleaseAsset(assetUrl) {
+      const url = String(assetUrl || '').startsWith('https://') ? assetUrl : `${API}${assetUrl}`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/octet-stream',
+          Authorization: `Bearer ${token}`,
+        },
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!res.ok) {
+        let message = '';
+        try { message = (await res.json()).message || ''; } catch { /* ignore */ }
+        if (res.status === 401) message = 'Token বৈধ নয় বা মেয়াদ শেষ';
+        if (res.status === 403 && !message) message = 'অনুমতি নেই';
+        throw new GitHubError(res.status, message || `GitHub ত্রুটি ${res.status}`);
+      }
+      return res.blob();
+    },
   };
 }

@@ -65,4 +65,8 @@ test('workflow seals offline assets with GHBuilderSeal.java before Gradle runs',
   assert.match(wf, /ghbuilder-vault-seal\.json/);
 });
 
-
+test('workflow names release APK and AAB as <AppName>-GHbuilder-<Version>', () => {
+  assert.match(wf, /\{safe_name\}-GHbuilder-\{safe_ver\}/);
+  assert.match(wf, /OUT_APK="\$RUNNER_TEMP\/\$\{OUT_BASE\}\.apk"/);
+  assert.match(wf, /OUT_AAB="\$RUNNER_TEMP\/\$\{OUT_BASE\}\.aab"/);
+});

@@ -1228,6 +1228,7 @@ export function generatePublicRepoBundle({
   const extLinks = externalLinks === 'external_browser' ? 'external_browser' : 'in_app';
   const htmlContent = !cleanUrl ? (String(html || '').trim() || HTML_STARTER_TEMPLATES.bio) : '';
   const safePkgSlug = cleanPkg.replace(/[^a-zA-Z0-9._-]/g, '-') || 'android-app';
+  const safeAppSlug = cleanAppName.replace(/[\s+]+/g, '-').replace(/[^a-zA-Z0-9._-]/g, '').replace(/-{2,}/g, '-').replace(/^[.-_]+|[.-_]+$/g, '') || safePkgSlug;
 
   const badge = generateGhbuilderBadgeMarkdown({
     repo: cleanRepo,
@@ -1380,8 +1381,13 @@ jobs:
 
           rm -rf ghbuilder-dist
           mkdir -p ghbuilder-dist
-          find app/build/outputs/apk -type f -name "*.apk" -exec cp {} ghbuilder-dist/ \\; 2>/dev/null || true
-          find app/build/outputs/bundle -type f -name "*.aab" -exec cp {} ghbuilder-dist/ \\; 2>/dev/null || true
+          APP_VER="\$(grep -E 'versionName' app/build.gradle* 2>/dev/null | head -n1 | sed -E 's/.*["'"'"']([^"'"'"']+)["'"'"'].*/\\1/' || true)"
+          APP_VER="\${APP_VER:-1.0.0}"
+          OUT_BASE="${safeAppSlug}-GHbuilder-\$APP_VER"
+          APK_SRC="\$(find app/build/outputs/apk -type f -name '*.apk' ! -name '*-androidTest.apk' | head -n1 || true)"
+          AAB_SRC="\$(find app/build/outputs/bundle -type f -name '*.aab' | head -n1 || true)"
+          [ -n "\$APK_SRC" ] && cp "\$APK_SRC" "ghbuilder-dist/\${OUT_BASE}.apk" || true
+          [ -n "\$AAB_SRC" ] && cp "\$AAB_SRC" "ghbuilder-dist/\${OUT_BASE}.aab" || true
           ls -la ghbuilder-dist
 
       - name: Upload Android APK / AAB Artifact

@@ -2,6 +2,7 @@
 import { createGitHub, base64ToBytes, GitHubError } from './github.js?v=14';
 import { generateProject, sealProjectAssets } from './android.js?v=14';
 import { getLang, setLang, t, applyStatic, LANGS, LANG_NAMES } from './i18n.js?v=14';
+import { formatTotalBuildDisplay, incrementTotalBuildCount, initFirebaseStats, readCachedTotalBuilds } from './firebase-stats.js?v=14';
 import {
   GHBRIDGE_SNIPPETS,
   HTML_STARTER_TEMPLATES,
@@ -59,9 +60,10 @@ const META_KEY = 'ghb.meta';
 const APPS_KEY = 'ghb.apps';
 const ARCHIVE_KEY = 'ghb.archive';
 const THEME_KEY = 'ghb.theme';
+const COUNTED_BUILDS_KEY = 'ghb.countedBuilds';
 const ENC = new TextEncoder();
 const DEC = new TextDecoder();
-const SAFE_LINK = /^https:\/\/(github\.com|objects\.githubusercontent\.com|api\.github\.com)\//;
+const SAFE_LINK = /^https:\/\/(github\.com|([a-z0-9-]+\.)?githubusercontent\.com|api\.github\.com)\//;
 
 const NAV_ICON_KEYS = ['home', 'search', 'cart', 'user', 'news', 'star'];
 const NAV_PREVIEW_SVG_PATHS = Object.freeze({
@@ -133,6 +135,7 @@ const app = {
   activePreviewNavIdx: 0,
   urlRepoSpec: parseLaunchRepoQuery(),
   repoSha256Map: new Map(),
+  totalBuilds: readCachedTotalBuilds() ?? 0,
 };
 
 /* ============ থিম ও অফলাইন / PWA ============ */
@@ -378,6 +381,54 @@ function rememberBuild(id, info) {
     for (const k of keys.slice(0, 120)) trimmed[k] = meta[k];
     localStorage.setItem(accountStorageKey(META_KEY), JSON.stringify(trimmed));
   } catch { /* ignore */ }
+}
+
+function updateBuildCounterUI(rawCount) {
+  const count = Math.max(0, Math.floor(Number(rawCount) || 0));
+  app.totalBuilds = count;
+  const text = formatTotalBuildDisplay(count);
+  const exactTitle = count.toLocaleString();
+  const landingEl = $('#landingTotalBuildVal');
+  if (landingEl) {
+    landingEl.textContent = text;
+    landingEl.title = exactTitle;
+  }
+  const settingsEl = $('#settingsTotalBuildVal');
+  if (settingsEl) {
+    settingsEl.textContent = text;
+    settingsEl.title = exactTitle;
+  }
+}
+
+function readCountedBuildIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COUNTED_BUILDS_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordSuccessfulBuildOnce(buildId) {
+  if (!buildId || app.demoMode) return;
+  const counted = readCountedBuildIds();
+  if (counted.includes(buildId)) return;
+
+  try {
+    const next = [...counted, buildId].slice(-200);
+    localStorage.setItem(COUNTED_BUILDS_KEY, JSON.stringify(next));
+  } catch { /* ignore */ }
+
+  try {
+    const meta = readMeta();
+    if (meta[buildId]?.pendingCount) {
+      meta[buildId] = { ...meta[buildId], pendingCount: false };
+      localStorage.setItem(accountStorageKey(META_KEY), JSON.stringify(meta));
+    }
+  } catch { /* ignore */ }
+
+  updateBuildCounterUI((app.totalBuilds || 0) + 1);
+  incrementTotalBuildCount().catch(() => {});
 }
 
 function readLocalApps() {
@@ -1977,6 +2028,8 @@ async function startBuild(v) {
   };
 
   add.set(`${dir}/.ghbuilder-meta.json`, ENC.encode(JSON.stringify({
+    appName: v.appName,
+    versionName: v.versionName,
     packageName: v.packageName,
     profileSlug,
     outputFormat: v.outputFormat,
@@ -2027,6 +2080,7 @@ async function startBuild(v) {
     versionName: v.versionName,
     sourceType: v.source,
     runLabel,
+    pendingCount: true,
     createdAt: new Date().toISOString(),
   });
   return { id, runLabel };
@@ -2049,6 +2103,7 @@ function watchBuild(id, runLabel) {
       if (run && run.status === 'completed') {
         app.polls.delete(id);
         const ok = run.conclusion === 'success';
+        if (ok) recordSuccessfulBuildOnce(id);
         notify(ok ? t('buildOk') : t('buildFail'), !ok);
         await refreshHistory();
         await refreshApps();
@@ -2737,12 +2792,16 @@ async function refreshHistory() {
     for (const rel of releases) {
       if (!String(rel.tag_name || '').startsWith('build-')) continue;
       const assets = rel.assets || [];
-      const apk = assets.find((a) => a.name.endsWith('.apk') && SAFE_LINK.test(a.browser_download_url));
-      const aab = assets.find((a) => a.name.endsWith('.aab') && SAFE_LINK.test(a.browser_download_url));
+      const apk = assets.find((a) => a.name.endsWith('.apk') && (SAFE_LINK.test(a.browser_download_url) || SAFE_LINK.test(a.url)));
+      const aab = assets.find((a) => a.name.endsWith('.aab') && (SAFE_LINK.test(a.browser_download_url) || SAFE_LINK.test(a.url)));
       if (apk || aab) {
         const entry = {
-          apk: apk ? apk.browser_download_url : null,
-          aab: aab ? aab.browser_download_url : null,
+          apk: apk && SAFE_LINK.test(apk.browser_download_url) ? apk.browser_download_url : null,
+          apkApi: apk && SAFE_LINK.test(apk.url) ? apk.url : null,
+          apkName: apk?.name || 'app-release.apk',
+          aab: aab && SAFE_LINK.test(aab.browser_download_url) ? aab.browser_download_url : null,
+          aabApi: aab && SAFE_LINK.test(aab.url) ? aab.url : null,
+          aabName: aab?.name || 'app-release.aab',
         };
         byTag.set(rel.tag_name.slice(6), entry);
         if (rel.name) byTitle.set(rel.name, entry);
@@ -2774,6 +2833,9 @@ async function refreshHistory() {
         }
         if (matchedId) seenTags.add(matchedId);
         seenTags.add(title);
+        if (matchedId && matchedMeta?.pendingCount && r.status === 'completed' && r.conclusion === 'success') {
+          recordSuccessfulBuildOnce(matchedId);
+        }
         const dlEntry = (matchedId ? byTag.get(matchedId) : null) ?? byTitle.get(title) ?? null;
         return {
           id: matchedId || title,
@@ -2790,7 +2852,11 @@ async function refreshHistory() {
           currentStep: null,
           logUrl: SAFE_LINK.test(r.html_url) ? r.html_url : null,
           downloadApk: dlEntry?.apk ?? null,
+          downloadApkApi: dlEntry?.apkApi ?? null,
+          downloadApkName: dlEntry?.apkName ?? 'app-release.apk',
           downloadAab: dlEntry?.aab ?? null,
+          downloadAabApi: dlEntry?.aabApi ?? null,
+          downloadAabName: dlEntry?.aabName ?? 'app-release.aab',
         };
       });
 
@@ -2949,26 +3015,65 @@ function renderHistoryItems(items, list, emptyEl) {
 
     const actions = document.createElement('div');
     actions.className = 'build-actions';
-    if (item.downloadApk) {
-      const a = document.createElement('a');
-      a.className = 'btn btn-primary';
-      a.href = item.downloadApk;
-      a.textContent = t('downloadApk');
-      actions.appendChild(a);
+    const hasApk = Boolean(item.downloadApk || item.downloadApkApi);
+    const hasAab = Boolean(item.downloadAab || item.downloadAabApi);
 
-      const qrBtn = document.createElement('button');
-      qrBtn.type = 'button';
-      qrBtn.className = 'btn';
-      qrBtn.textContent = t('qrInstallBtn');
-      qrBtn.addEventListener('click', () => openQrModal(item.downloadApk));
-      actions.appendChild(qrBtn);
-    }
-    if (item.downloadAab) {
+    const makeAssetDownloadControl = (label, className, apiUrl, fallbackHref, filename) => {
+      if (apiUrl && app.gh?.downloadReleaseAsset && !app.demoMode) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = className;
+        btn.textContent = label;
+        btn.addEventListener('click', async () => {
+          setBusy(btn, true, t('downloadingFile'));
+          try {
+            const blob = await app.gh.downloadReleaseAsset(apiUrl);
+            downloadBlob(blob, filename);
+          } catch (err) {
+            notify(errorText(err), true);
+          } finally {
+            setBusy(btn, false);
+          }
+        });
+        return btn;
+      }
       const a = document.createElement('a');
-      a.className = item.downloadApk ? 'btn' : 'btn btn-primary';
-      a.href = item.downloadAab;
-      a.textContent = t('downloadAab');
-      actions.appendChild(a);
+      a.className = className;
+      a.href = fallbackHref;
+      a.textContent = label;
+      return a;
+    };
+
+    if (hasApk) {
+      actions.appendChild(
+        makeAssetDownloadControl(
+          t('downloadApk'),
+          'btn btn-primary',
+          item.downloadApkApi,
+          item.downloadApk,
+          item.downloadApkName || 'app-release.apk',
+        ),
+      );
+
+      if (item.downloadApk) {
+        const qrBtn = document.createElement('button');
+        qrBtn.type = 'button';
+        qrBtn.className = 'btn';
+        qrBtn.textContent = t('qrInstallBtn');
+        qrBtn.addEventListener('click', () => openQrModal(item.downloadApk));
+        actions.appendChild(qrBtn);
+      }
+    }
+    if (hasAab) {
+      actions.appendChild(
+        makeAssetDownloadControl(
+          t('downloadAab'),
+          hasApk ? 'btn' : 'btn btn-primary',
+          item.downloadAabApi,
+          item.downloadAab,
+          item.downloadAabName || 'app-release.aab',
+        ),
+      );
     }
     if (item.logUrl) {
       const a = document.createElement('a');
@@ -2981,7 +3086,7 @@ function renderHistoryItems(items, list, emptyEl) {
     }
     if (actions.childElementCount > 0) li.appendChild(actions);
 
-    if (item.downloadApk || item.downloadAab) {
+    if (hasApk || hasAab) {
       const hint = document.createElement('p');
       hint.className = 'hint';
       hint.textContent = t('downloadHint');
@@ -3152,6 +3257,7 @@ function renderSettings() {
     toggleBtn.textContent = t(key);
   }
   renderAccountsList();
+  updateBuildCounterUI(app.totalBuilds);
   updatePwaInstallUI();
 }
 
@@ -4091,6 +4197,10 @@ $$('[data-ks-copy]').forEach((btn) => {
 
 /* ============ শুরু ============ */
 applyStatic();
+updateBuildCounterUI(app.totalBuilds);
+initFirebaseStats((count) => {
+  updateBuildCounterUI(count);
+});
 
 async function boot() {
   const session = readSession();

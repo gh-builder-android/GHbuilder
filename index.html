@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://avatars.githubusercontent.com; frame-src blob:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.googletagmanager.com; style-src 'self'; img-src 'self' data: blob: https://avatars.githubusercontent.com https://www.google-analytics.com; frame-src blob:; connect-src 'self' https://api.github.com https://*.githubusercontent.com https://*.googleapis.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
 
   <title>GHbuilder — Free Cloud Android APK Studio on GitHub</title>
   <meta name="description" content="Create, design, preview, and build signed Android APKs & Play Store AAB bundles from any website URL, HTML, ZIP archive, or GitHub repository." />
@@ -281,6 +281,14 @@
               <strong>Signed APK &amp; Play Bundle</strong>
             </div>
           </div>
+        </div>
+
+        <div id="landingBuildCounter" class="card build-counter-card stagger-item stagger-2" aria-live="polite">
+          <div class="build-counter-meta">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span class="build-counter-label" data-i18n="totalBuildLabel">Total Build</span>
+          </div>
+          <strong id="landingTotalBuildVal" class="build-counter-val tabular-num">0+ APK</strong>
         </div>
       </div>
 
@@ -1200,6 +1208,17 @@
               <button id="toggleRepoVisBtn" class="btn btn-outline" type="button" data-i18n="switchToPublicBtn">Make Public</button>
               <button id="forgetBtn" class="btn" type="button" data-i18n="forgetToken">Remove token from this device</button>
             </div>
+          </div>
+
+          <div class="card live-count-card" id="settingsLiveCountCard" aria-live="polite">
+            <div class="live-count-head">
+              <h2 data-i18n="totalBuildLabel">Total Build</h2>
+              <span class="live-badge">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span data-i18n="liveCountBadge">Live count</span>
+              </span>
+            </div>
+            <p class="live-count-big tabular-num" id="settingsTotalBuildVal">0+ APK</p>
           </div>
 
           <div class="card" id="pwaInstallCard">

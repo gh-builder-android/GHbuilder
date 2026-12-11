@@ -942,11 +942,86 @@ jobs:
           PYEOF
           }
 
+          OUT_BASE=$(python3 - "$BUILD_DIR/.ghbuilder-meta.json" "$TARGET" "$ROOT_DIR" << 'PYEOF'
+          import json, os, re, sys, xml.etree.ElementTree as ET
+          meta_file, target, root_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+          app_name = ''
+          ver_name = ''
+          ver_code = ''
+          pkg = ''
+          if os.path.isfile(meta_file):
+            try:
+              data = json.load(open(meta_file, 'r', encoding='utf-8'))
+              prof = data.get('profile') if isinstance(data.get('profile'), dict) else {}
+              app_name = str(data.get('appName') or prof.get('appName') or '').strip()
+              ver_name = str(data.get('versionName') or prof.get('versionName') or '').strip()
+              ver_code = str(prof.get('versionCode') or '').strip()
+              pkg = str(data.get('packageName') or prof.get('packageName') or '').strip()
+            except Exception:
+              pass
+
+          for base in (target, root_dir):
+            if not base or not os.path.isdir(base):
+              continue
+            if not app_name:
+              for rel in ('app/src/main/res/values/strings.xml', 'src/main/res/values/strings.xml', 'android/app/src/main/res/values/strings.xml'):
+                sp = os.path.join(base, rel)
+                if os.path.isfile(sp):
+                  try:
+                    tree = ET.parse(sp)
+                    for el in tree.getroot().findall('string'):
+                      if el.attrib.get('name') == 'app_name' and el.text:
+                        app_name = el.text.strip()
+                        break
+                  except Exception:
+                    pass
+                if app_name:
+                  break
+            if not ver_name:
+              for rel in ('app/build.gradle', 'app/build.gradle.kts', 'build.gradle', 'build.gradle.kts', 'android/app/build.gradle', 'android/app/build.gradle.kts'):
+                gp = os.path.join(base, rel)
+                if os.path.isfile(gp):
+                  try:
+                    txt = open(gp, 'r', errors='ignore').read()
+                    m = re.search(r'versionName\s*(?:=|\s)\s*["\']([^"\']+)["\']', txt)
+                    if m:
+                      ver_name = m.group(1).strip()
+                      break
+                  except Exception:
+                    pass
+            if not app_name or not ver_name:
+              pp = os.path.join(base, 'pubspec.yaml')
+              if os.path.isfile(pp):
+                try:
+                  txt = open(pp, 'r', errors='ignore').read()
+                  if not app_name:
+                    m = re.search(r'(?m)^name:\s*([^\s#]+)', txt)
+                    if m: app_name = m.group(1).strip()
+                  if not ver_name:
+                    m = re.search(r'(?m)^version:\s*([^\s+#]+)', txt)
+                    if m: ver_name = m.group(1).strip()
+                except Exception:
+                  pass
+
+          def clean_seg(val, fallback):
+            s = re.sub(r'[\s+]+', '-', str(val or '').strip())
+            s = re.sub(r'[^A-Za-z0-9._-]+', '', s)
+            s = re.sub(r'-{2,}', '-', s).strip('.-_')
+            return s or fallback
+
+          pkg_fallback = clean_seg(pkg, 'App')
+          safe_name = clean_seg(app_name, pkg_fallback)
+          ver_fallback = f'v{ver_code}' if ver_code else '1.0.0'
+          safe_ver = clean_seg(ver_name, ver_fallback)
+          print(f"{safe_name}-GHbuilder-{safe_ver}")
+          PYEOF
+          )
+
           ASSETS=()
           if [ "$OUT_FMT" = "apk" ] || [ "$OUT_FMT" = "both" ]; then
             APK=$(find_artifact ".apk")
             if [ -n "$APK" ] && [ -f "$APK" ]; then
-              OUT_APK="$RUNNER_TEMP/app-$BUILD_ID.apk"
+              OUT_APK="$RUNNER_TEMP/${OUT_BASE}.apk"
               cp "$APK" "$OUT_APK"
               ASSETS+=("$OUT_APK")
             fi
@@ -954,7 +1029,7 @@ jobs:
           if [ "$OUT_FMT" = "aab" ] || [ "$OUT_FMT" = "both" ]; then
             AAB=$(find_artifact ".aab")
             if [ -n "$AAB" ] && [ -f "$AAB" ]; then
-              OUT_AAB="$RUNNER_TEMP/app-$BUILD_ID.aab"
+              OUT_AAB="$RUNNER_TEMP/${OUT_BASE}.aab"
               cp "$AAB" "$OUT_AAB"
               if [ "${HAS_KS:-no}" = "yes" ] && ! jarsigner -verify "$OUT_AAB" >/dev/null 2>&1; then
                 jarsigner -keystore "$KS_PATH" -storepass "$KS_PASS" -keypass "$KS_KEY_PASS" -sigalg SHA256withRSA -digestalg SHA-256 "$OUT_AAB" "$KS_ALIAS"

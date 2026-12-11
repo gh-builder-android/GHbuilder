@@ -139,8 +139,9 @@ const MESSAGES = {
     statusFailed: 'Failed',
     failedAtStep: 'Failed at: {step}',
     downloadApk: 'Download APK',
+    downloadingFile: 'Downloading…',
     buildLog: 'Build log',
-    downloadHint: 'Log in to GitHub to download from your private repo.',
+    downloadHint: 'Downloads directly inside GHbuilder using your saved token — no separate GitHub login required.',
     srcLabelWebsite: 'Website',
     srcLabelHtml: 'HTML code',
     srcLabelZip: 'ZIP file',
@@ -469,6 +470,8 @@ const MESSAGES = {
     accountSwitchedNotice: 'Switched to @{login}',
     accountAddedNotice: 'Added & switched to @{login}',
     accountRemovedNotice: 'Removed @{login} from this device',
+    totalBuildLabel: 'Total Build',
+    liveCountBadge: 'Live count',
   },
 
   bn: {
@@ -575,8 +578,9 @@ const MESSAGES = {
     statusFailed: 'ব্যর্থ',
     failedAtStep: 'ব্যর্থ ধাপ: {step}',
     downloadApk: 'APK ডাউনলোড',
+    downloadingFile: 'ডাউনলোড হচ্ছে…',
     buildLog: 'বিল্ড লগ',
-    downloadHint: 'প্রাইভেট রিপো থেকে ডাউনলোড করতে GitHub-এ লগইন থাকতে হবে।',
+    downloadHint: 'আপনার সেভ করা টোকেন দিয়ে GHbuilder থেকেই সরাসরি ডাউনলোড হবে — GitHub-এ আলাদা লগইন লাগবে না।',
     srcLabelWebsite: 'ওয়েবসাইট',
     srcLabelHtml: 'HTML কোড',
     srcLabelZip: 'ZIP ফাইল',
@@ -905,6 +909,8 @@ const MESSAGES = {
     accountSwitchedNotice: '@{login} অ্যাকাউন্টে সুইচ করা হয়েছে',
     accountAddedNotice: '@{login} যোগ করে সুইচ করা হয়েছে',
     accountRemovedNotice: '@{login} এই ডিভাইস থেকে সরানো হয়েছে',
+    totalBuildLabel: 'Total Build',
+    liveCountBadge: 'লাইভ কাউন্ট',
   },
 
   es: {

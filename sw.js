@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ghbuilder-shell-v17';
+const CACHE_NAME = 'ghbuilder-shell-v19';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const SHELL_ASSETS = [
   './js/validate.js?v=14',
   './js/i18n.js?v=14',
   './js/studio-kit.js?v=14',
+  './js/firebase-stats.js?v=14',
   './template/build-apk.yml',
 ];
 
