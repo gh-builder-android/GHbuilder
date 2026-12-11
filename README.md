@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/marketplace/actions/ghbuilder-android-build-action"><img src="https://img.shields.io/badge/GitHub%20Marketplace-GHbuilder-2088FF?logo=github" alt="GitHub Marketplace"></a>
-  <a href="https://gh-builder-android.github.io/GHbuilder/"><img src="https://img.shields.io/badge/Studio-Live-brightgreen" alt="Live Studio"></a>
+  <a href="https://ghbuilder.web.app"><img src="https://img.shields.io/badge/Studio-Live-brightgreen" alt="Live Studio"></a>
   <a href="https://github.com/gh-builder-android/GHbuilder/releases"><img src="https://img.shields.io/github/v/release/gh-builder-android/GHbuilder?color=blue" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Android">
@@ -99,7 +99,7 @@ Call native Android features from your web pages when the bridge is enabled:
 
 ### Option 1: Use the Studio (no coding required)
 
-1. Open the [Live Studio](https://gh-builder-android.github.io/GHbuilder/).
+1. Open the [Live Studio](https://ghbuilder.web.app).
 2. Select **Try Demo Workspace**, or sign in with a GitHub Classic Token that has the `repo` and `workflow` scopes.
 3. Choose a source: website, HTML, ZIP, or GitHub repository.
 4. Configure the icon, splash screen, and WebView settings.
