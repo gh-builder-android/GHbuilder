@@ -1313,6 +1313,30 @@
     </div>
   </div>
 
+  <!-- ডাউনলোড অপশন মডাল (ডাইরেক্ট রিপো / API) -->
+  <div id="downloadOverlay" class="push-overlay" role="dialog" aria-modal="true" aria-labelledby="dlModalTitle" hidden>
+    <div class="push-card ks-card dl-modal-card">
+      <div class="ks-head">
+        <div class="ks-heading">
+          <h2 id="dlModalTitle" class="ks-title" data-i18n="dlModalTitle">Choose Download Method</h2>
+          <p id="dlModalMeta" class="hint mono-text"></p>
+        </div>
+        <button id="dlCloseBtn" class="btn btn-ghost btn-sm ks-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="dl-options-stack">
+        <div class="dl-option-box" id="dlDirectOptionBox">
+          <a id="dlDirectBtn" class="btn btn-primary btn-block" href="#" target="_blank" rel="noopener noreferrer" data-i18n="dlDirectBtn">Direct from GitHub Repo (If logged in)</a>
+          <p class="hint" data-i18n="dlDirectHint">Best if your browser is logged into GitHub or your repo is Public — downloads straight from GitHub Releases.</p>
+        </div>
+        <div class="dl-option-box" id="dlApiOptionBox">
+          <button id="dlApiBtn" class="btn btn-outline btn-block" type="button" data-i18n="dlApiBtn">Download via API (No GitHub login)</button>
+          <p class="hint" data-i18n="dlApiHint">Uses your saved GHbuilder token to download directly from your Private repo without logging into GitHub.com.</p>
+        </div>
+      </div>
+      <p id="dlModalError" class="form-error" role="alert" hidden></p>
+    </div>
+  </div>
+
   <!-- ফাইল পুশ অ্যানিমেশন মডাল -->
   <div id="pushOverlay" class="push-overlay" role="dialog" aria-modal="true" aria-labelledby="pushTitle" hidden>
     <div class="push-card">

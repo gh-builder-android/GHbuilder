@@ -141,7 +141,7 @@ const MESSAGES = {
     downloadApk: 'Download APK',
     downloadingFile: 'Downloading…',
     buildLog: 'Build log',
-    downloadHint: 'Downloads directly inside GHbuilder using your saved token — no separate GitHub login required.',
+    downloadHint: 'Click APK or AAB to choose Direct Repo download (if logged into GitHub) or API download (no login needed).',
     srcLabelWebsite: 'Website',
     srcLabelHtml: 'HTML code',
     srcLabelZip: 'ZIP file',
@@ -472,6 +472,12 @@ const MESSAGES = {
     accountRemovedNotice: 'Removed @{login} from this device',
     totalBuildLabel: 'Total Build',
     liveCountBadge: 'Live count',
+    dlModalTitle: 'Choose Download Method',
+    dlDirectBtn: 'Direct from GitHub Repo (If logged in)',
+    dlDirectHint: 'Works straight from GitHub Releases if your browser is logged into GitHub or your repo is Public.',
+    dlApiBtn: 'Download via API (No GitHub login)',
+    dlApiHint: 'Uses your saved GHbuilder token to download from your Private repo without logging into GitHub.com.',
+    dlApiOldBuildError: 'Browser CORS blocked direct API download on this older build. Use "Direct from GitHub Repo" above, or run a fresh build where both options work.',
   },
 
   bn: {
@@ -580,7 +586,7 @@ const MESSAGES = {
     downloadApk: 'APK ডাউনলোড',
     downloadingFile: 'ডাউনলোড হচ্ছে…',
     buildLog: 'বিল্ড লগ',
-    downloadHint: 'আপনার সেভ করা টোকেন দিয়ে GHbuilder থেকেই সরাসরি ডাউনলোড হবে — GitHub-এ আলাদা লগইন লাগবে না।',
+    downloadHint: 'APK বা AAB-তে ক্লিক করলে দুটি অপশন পাবেন — GitHub লগইন থাকলে ডাইরেক্ট রিপো থেকে, আর না থাকলে API থেকে ডাউনলোড হবে।',
     srcLabelWebsite: 'ওয়েবসাইট',
     srcLabelHtml: 'HTML কোড',
     srcLabelZip: 'ZIP ফাইল',
@@ -911,6 +917,12 @@ const MESSAGES = {
     accountRemovedNotice: '@{login} এই ডিভাইস থেকে সরানো হয়েছে',
     totalBuildLabel: 'Total Build',
     liveCountBadge: 'লাইভ কাউন্ট',
+    dlModalTitle: 'ডাউনলোডের মাধ্যম বেছে নিন',
+    dlDirectBtn: 'ডাইরেক্ট রিপো থেকে ডাউনলোড (GitHub লগইন থাকলে)',
+    dlDirectHint: 'ব্রাউজারে GitHub অ্যাকাউন্ট লগইন থাকলে অথবা রিপো Public হলে সরাসরি GitHub Releases থেকে ডাউনলোড হবে।',
+    dlApiBtn: 'API দিয়ে ডাউনলোড (GitHub লগইন না থাকলে)',
+    dlApiHint: 'ব্রাউজারে GitHub-এ লগইন না থাকলেও আপনার সেভ করা টোকেন দিয়ে Private রিপো থেকে ডাউনলোড হবে।',
+    dlApiOldBuildError: 'পুরনো এই বিল্ডে ব্রাউজার CORS API ডাউনলোড আটকে দিয়েছে। ওপরের "ডাইরেক্ট রিপো থেকে ডাউনলোড" ব্যবহার করুন অথবা নতুন বিল্ড দিন — নতুন বিল্ডে দুটি অপশনই সরাসরি কাজ করবে।',
   },
 
   es: {

@@ -220,17 +220,48 @@ export function createGitHub(token) {
         return [];
       }
     },
-    async downloadReleaseAsset(assetUrl) {
+    async downloadReleaseAsset(assetUrl, blobUrl = null) {
+      const targetBlobUrl = blobUrl
+        ? (String(blobUrl).startsWith('https://') ? blobUrl : `${API}${blobUrl}`)
+        : null;
+      if (targetBlobUrl) {
+        const blobRes = await fetch(targetBlobUrl, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/vnd.github.raw+json',
+            Authorization: `Bearer ${token}`,
+          },
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+        });
+        if (!blobRes.ok) {
+          let message = '';
+          try { message = (await blobRes.json()).message || ''; } catch { /* ignore */ }
+          if (blobRes.status === 401) message = 'Token বৈধ নয় বা মেয়াদ শেষ';
+          if (blobRes.status === 403 && !message) message = 'অনুমতি নেই';
+          throw new GitHubError(blobRes.status, message || `GitHub ত্রুটি ${blobRes.status}`);
+        }
+        return blobRes.blob();
+      }
+
       const url = String(assetUrl || '').startsWith('https://') ? assetUrl : `${API}${assetUrl}`;
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/octet-stream',
-          Authorization: `Bearer ${token}`,
-        },
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-      });
+      let res;
+      try {
+        res = await fetch(url, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/octet-stream',
+            Authorization: `Bearer ${token}`,
+          },
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+        });
+      } catch (err) {
+        if (err instanceof TypeError) {
+          throw new GitHubError(0, 'CORS_ASSET_BLOCKED');
+        }
+        throw err;
+      }
       if (!res.ok) {
         let message = '';
         try { message = (await res.json()).message || ''; } catch { /* ignore */ }

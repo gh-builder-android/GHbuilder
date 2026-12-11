@@ -78,7 +78,7 @@ test('downloadReleaseAsset throws GitHubError on 401/403/404 responses', async (
   }
 });
 
-test('index.html CSP connect-src allows githubusercontent redirects for private release downloads', () => {
+test('index.html CSP connect-src allows githubusercontent redirects and contains two-option download modal', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const match = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
   assert.ok(match, 'CSP meta tag missing');
@@ -86,4 +86,41 @@ test('index.html CSP connect-src allows githubusercontent redirects for private 
   assert.ok(connectSrc, 'connect-src directive missing');
   assert.ok(connectSrc.includes('https://api.github.com'), 'connect-src must allow api.github.com');
   assert.ok(connectSrc.includes('https://*.githubusercontent.com'), 'connect-src must allow *.githubusercontent.com');
+  assert.match(html, /id="downloadOverlay"/);
+  assert.match(html, /id="dlDirectBtn"/);
+  assert.match(html, /id="dlApiBtn"/);
 });
+
+test('downloadReleaseAsset prefers CORS-free git/blobs raw URL when available and wraps CORS TypeError', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const fakeBlob = new Blob([new Uint8Array([1, 2, 3])], { type: 'application/octet-stream' });
+
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    if (String(url).includes('/git/blobs/')) {
+      return { ok: true, status: 200, async blob() { return fakeBlob; } };
+    }
+    throw new TypeError('Failed to fetch');
+  };
+
+  try {
+    const gh = createGitHub('ghp_token');
+    const out = await gh.downloadReleaseAsset(
+      'https://api.github.com/repos/a/b/releases/assets/42',
+      'https://api.github.com/repos/a/b/git/blobs/0123456789abcdef0123456789abcdef01234567',
+    );
+    assert.equal(out, fakeBlob);
+    assert.equal(calls[0].url, 'https://api.github.com/repos/a/b/git/blobs/0123456789abcdef0123456789abcdef01234567');
+    assert.equal(calls[0].init.headers.Accept, 'application/vnd.github.raw+json');
+    assert.equal(calls[0].init.headers.Authorization, 'Bearer ghp_token');
+
+    await assert.rejects(
+      () => gh.downloadReleaseAsset('https://api.github.com/repos/a/b/releases/assets/42', null),
+      (err) => err instanceof GitHubError && err.status === 0 && err.message === 'CORS_ASSET_BLOCKED',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+

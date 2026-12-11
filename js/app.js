@@ -784,6 +784,7 @@ async function ensureWorkflowInstalled() {
 function resetAccountWorkspaceState() {
   closeKeystoreModal();
   closeQrModal();
+  closeDownloadModal();
   closeArchiveConfirmModal();
   closeHtmlStudioModal(false);
   clearFrameBlob($('#previewLiveFrame'), 'previewBlobUrl');
@@ -2471,6 +2472,50 @@ function closeQrModal() {
   $('#qrOverlay').hidden = true;
 }
 
+function parseReleaseBlobMap(bodyText) {
+  const m = String(bodyText || '').match(/<!--\s*ghbuilder-blobs:(\{[^\n]+\})\s*-->/);
+  if (!m) return {};
+  try {
+    const parsed = JSON.parse(m[1]);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function openDownloadModal({ apiUrl, blobUrl, directHref, filename }) {
+  app.activeDownload = { apiUrl, blobUrl, directHref, filename };
+  const overlay = $('#downloadOverlay');
+  if (!overlay) return;
+  const metaEl = $('#dlModalMeta');
+  const directBox = $('#dlDirectOptionBox');
+  const directBtn = $('#dlDirectBtn');
+  const apiBox = $('#dlApiOptionBox');
+  const apiBtn = $('#dlApiBtn');
+  const errEl = $('#dlModalError');
+
+  if (metaEl) metaEl.textContent = filename || '';
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.hidden = true;
+  }
+  const hasDirect = Boolean(directHref && SAFE_LINK.test(directHref));
+  if (directBox) directBox.hidden = !hasDirect;
+  if (directBtn) directBtn.href = hasDirect ? directHref : '#';
+
+  const hasApi = Boolean((blobUrl || apiUrl) && app.gh?.downloadReleaseAsset && !app.demoMode);
+  if (apiBox) apiBox.hidden = !hasApi;
+  if (apiBtn) setBusy(apiBtn, false);
+
+  overlay.hidden = false;
+}
+
+function closeDownloadModal() {
+  const overlay = $('#downloadOverlay');
+  if (overlay) overlay.hidden = true;
+  app.activeDownload = null;
+}
+
 async function ensureProjectSha256Loaded(proj) {
   if (!proj?.packageName || !app.gh || !app.repo || navigator.onLine === false) return;
   const safePkg = safePkgSlug(proj.packageName);
@@ -2795,12 +2840,22 @@ async function refreshHistory() {
       const apk = assets.find((a) => a.name.endsWith('.apk') && (SAFE_LINK.test(a.browser_download_url) || SAFE_LINK.test(a.url)));
       const aab = assets.find((a) => a.name.endsWith('.aab') && (SAFE_LINK.test(a.browser_download_url) || SAFE_LINK.test(a.url)));
       if (apk || aab) {
+        const blobs = parseReleaseBlobMap(rel.body);
+        const hexShaRe = /^[0-9a-f]{40}$/i;
+        const apkBlobUrl = hexShaRe.test(blobs.apk || '')
+          ? `https://api.github.com/repos/${app.repo}/git/blobs/${blobs.apk}`
+          : null;
+        const aabBlobUrl = hexShaRe.test(blobs.aab || '')
+          ? `https://api.github.com/repos/${app.repo}/git/blobs/${blobs.aab}`
+          : null;
         const entry = {
           apk: apk && SAFE_LINK.test(apk.browser_download_url) ? apk.browser_download_url : null,
           apkApi: apk && SAFE_LINK.test(apk.url) ? apk.url : null,
+          apkBlob: apkBlobUrl,
           apkName: apk?.name || 'app-release.apk',
           aab: aab && SAFE_LINK.test(aab.browser_download_url) ? aab.browser_download_url : null,
           aabApi: aab && SAFE_LINK.test(aab.url) ? aab.url : null,
+          aabBlob: aabBlobUrl,
           aabName: aab?.name || 'app-release.aab',
         };
         byTag.set(rel.tag_name.slice(6), entry);
@@ -2853,9 +2908,11 @@ async function refreshHistory() {
           logUrl: SAFE_LINK.test(r.html_url) ? r.html_url : null,
           downloadApk: dlEntry?.apk ?? null,
           downloadApkApi: dlEntry?.apkApi ?? null,
+          downloadApkBlob: dlEntry?.apkBlob ?? null,
           downloadApkName: dlEntry?.apkName ?? 'app-release.apk',
           downloadAab: dlEntry?.aab ?? null,
           downloadAabApi: dlEntry?.aabApi ?? null,
+          downloadAabBlob: dlEntry?.aabBlob ?? null,
           downloadAabName: dlEntry?.aabName ?? 'app-release.aab',
         };
       });
@@ -3015,25 +3072,22 @@ function renderHistoryItems(items, list, emptyEl) {
 
     const actions = document.createElement('div');
     actions.className = 'build-actions';
-    const hasApk = Boolean(item.downloadApk || item.downloadApkApi);
-    const hasAab = Boolean(item.downloadAab || item.downloadAabApi);
+    const hasApk = Boolean(item.downloadApk || item.downloadApkApi || item.downloadApkBlob);
+    const hasAab = Boolean(item.downloadAab || item.downloadAabApi || item.downloadAabBlob);
 
-    const makeAssetDownloadControl = (label, className, apiUrl, fallbackHref, filename) => {
-      if (apiUrl && app.gh?.downloadReleaseAsset && !app.demoMode) {
+    const makeAssetDownloadControl = (label, className, apiUrl, blobUrl, fallbackHref, filename) => {
+      if ((apiUrl || blobUrl) && app.gh?.downloadReleaseAsset && !app.demoMode) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = className;
         btn.textContent = label;
-        btn.addEventListener('click', async () => {
-          setBusy(btn, true, t('downloadingFile'));
-          try {
-            const blob = await app.gh.downloadReleaseAsset(apiUrl);
-            downloadBlob(blob, filename);
-          } catch (err) {
-            notify(errorText(err), true);
-          } finally {
-            setBusy(btn, false);
-          }
+        btn.addEventListener('click', () => {
+          openDownloadModal({
+            apiUrl,
+            blobUrl,
+            directHref: fallbackHref,
+            filename,
+          });
         });
         return btn;
       }
@@ -3050,6 +3104,7 @@ function renderHistoryItems(items, list, emptyEl) {
           t('downloadApk'),
           'btn btn-primary',
           item.downloadApkApi,
+          item.downloadApkBlob,
           item.downloadApk,
           item.downloadApkName || 'app-release.apk',
         ),
@@ -3070,6 +3125,7 @@ function renderHistoryItems(items, list, emptyEl) {
           t('downloadAab'),
           hasApk ? 'btn' : 'btn btn-primary',
           item.downloadAabApi,
+          item.downloadAabBlob,
           item.downloadAab,
           item.downloadAabName || 'app-release.aab',
         ),
@@ -4158,6 +4214,41 @@ $('#qrOverlay')?.addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeQrModal();
 });
 
+$('#dlCloseBtn')?.addEventListener('click', closeDownloadModal);
+$('#downloadOverlay')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeDownloadModal();
+});
+$('#dlDirectBtn')?.addEventListener('click', () => {
+  closeDownloadModal();
+});
+$('#dlApiBtn')?.addEventListener('click', async () => {
+  const dl = app.activeDownload;
+  const btn = $('#dlApiBtn');
+  const errEl = $('#dlModalError');
+  if (!dl || !btn || !app.gh?.downloadReleaseAsset) return;
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.hidden = true;
+  }
+  setBusy(btn, true, t('downloadingFile'));
+  try {
+    const blob = await app.gh.downloadReleaseAsset(dl.apiUrl, dl.blobUrl);
+    downloadBlob(blob, dl.filename);
+    closeDownloadModal();
+  } catch (err) {
+    const msg = (err instanceof GitHubError && err.message === 'CORS_ASSET_BLOCKED')
+      ? t('dlApiOldBuildError')
+      : errorText(err);
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    }
+    notify(msg, true);
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
 $('#ksCloseBtn')?.addEventListener('click', closeKeystoreModal);
 $('#keystoreOverlay')?.addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeKeystoreModal();
@@ -4168,6 +4259,7 @@ document.addEventListener('keydown', (e) => {
     if (!$('#confirmArchiveOverlay')?.hidden) closeArchiveConfirmModal();
     if (!$('#keystoreOverlay')?.hidden) closeKeystoreModal();
     if (!$('#qrOverlay')?.hidden) closeQrModal();
+    if (!$('#downloadOverlay')?.hidden) closeDownloadModal();
     if (!$('#newProjectOverlay')?.hidden) $('#newProjectOverlay').hidden = true;
     closeMobilePreview();
   }
